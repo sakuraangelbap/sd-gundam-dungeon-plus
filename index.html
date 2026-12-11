@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SD高達地城＋">
+  <title>SD高達地城＋｜掛機點擊 × 指令戰鬥 × 深度養成 RPG</title>
+  <meta name="description" content="參考《怪物地城＋》完整玩法打造的高達地城離線頁遊：175 台高清優化高達 GIF、5屬性相性、掛機連打、ATB指令頭目戰、進化、技能支援繼承、裝備鍛造、石版、試煉巨塔與競技場。">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="assets/thumbs/017.webp" type="image/webp">
+  <link rel="apple-touch-icon" href="assets/thumbs/017.webp">
+  <meta name="theme-color" content="#0b111a">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <!-- Sticky Top Tactical HUD -->
+  <header class="hud-bar">
+    <div class="hud-inner">
+      <div class="brand-badge">
+        <div class="rank-orb" id="hudRank"><span>RK</span><strong id="hudLv">1</strong></div>
+        <div class="brand-title">
+          <h1>SD高達地城＋</h1>
+          <div class="sub" id="hudPowerSub">小隊戰力 0 · 圖鑑 0/175</div>
+        </div>
+      </div>
+      <div class="res-group">
+        <div class="res-pill"><span class="lbl">💰</span><b id="hudGold">0</b></div>
+        <div class="res-pill dia"><span class="lbl">💎</span><b id="hudDia">0</b></div>
+        <div class="res-pill stamina"><span class="lbl">⚡</span><b id="hudSt">100</b><span class="lbl hide-xs">/100</span></div>
+        <div class="res-pill medal"><span class="lbl">🏅</span><b id="hudMedal">0</b></div>
+        <div class="hud-actions">
+          <button class="icon-btn" id="btnRefillSt" title="20鑽補滿體力">⚡</button>
+          <button class="icon-btn" id="btnFullscreen" title="切換全螢幕遊玩">⛶</button>
+          <button class="icon-btn" id="btnMute" title="開關音效">🔊</button>
+        </div>
+      </div>
+    </div>
+    <!-- Shown automatically on mobile if embedded inside Hugging Face Space iframe -->
+    <div class="iframe-fs-bar" id="iframeFsBar" style="display:none">
+      <span>📱 偵測到內嵌視窗，點此開啟真正全螢幕遊玩</span>
+      <div style="display:flex;gap:5px">
+        <a class="btn xs" id="btnOpenStandalone" href="https://sakuraangelbap-sd-gundam-dungeon-plus.hf.space/" target="_blank" rel="noopener" style="text-decoration:none">⛶ 全螢幕開啟</a>
+        <button class="btn xs ghost" id="btnDismissIframeBar">✕</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Desktop Navigation Tabs -->
+  <nav class="desktop-nav" aria-label="主導覽">
+    <button data-page="p-patrol" class="on">⚔️ 主線巡邏</button>
+    <button data-page="p-units">🛠️ 機體養成</button>
+    <button data-page="p-dungeon">🏰 副本競技</button>
+    <button data-page="p-forge">⚙️ 鍛造商店</button>
+    <button data-page="p-gacha">🎰 扭蛋活動</button>
+    <button data-page="p-dex">📖 高達圖鑑</button>
+  </nav>
+
+  <!-- ==================== PAGE 1: PATROL ==================== -->
+  <main class="page on" id="p-patrol">
+    <div class="hero-strip" style="background-image:url('assets/img/hero_banner.webp')">
+      <div class="hero-content">
+        <div>
+          <h2 id="patrolWorldTitle">表世界・宇宙世紀戰線</h2>
+          <p id="patrolAreaSubtitle">掛機自動清怪 + 點擊連打追擊，集滿討伐數召喚區域頭目展開指令決戰！</p>
+        </div>
+        <div class="btn-row" style="flex-wrap:nowrap">
+          <button class="btn sm" id="btnOpenRerollHero" style="display:none">🌟 開服無限重抽</button>
+          <button class="btn sm ghost" id="btnOfflineInfo">📦 玩法指南</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Mobile Quick Bar (visible on mobile phones) -->
+    <div class="mobile-quick-bar">
+      <button class="btn xs" id="btnOpenRerollMob" style="display:none;flex:1">🌟 免費開服無限重抽 10連</button>
+      <label class="mob-auto-toggle"><input type="checkbox" id="chkAutoPatrolMob" checked> 自動</label>
+      <button class="btn xs ghost" id="btnMobLogToggle">📡 戰報</button>
+      <button class="btn xs ghost" id="btnMobInfo">ℹ️</button>
+    </div>
+
+    <div class="two-col patrol-layout">
+      <!-- Left / Top: Full-Focus Battle Viewport -->
+      <div class="patrol-stage-col">
+        <div class="panel patrol-panel">
+          <div class="stage-select-row">
+            <select id="worldSelect"></select>
+            <select id="areaSelect"></select>
+          </div>
+
+          <div class="stage-viewport" id="patrolStage" title="點擊畫面任何位置發動連打追擊！">
+            <div class="stage-top-bar">
+              <div class="enemy-id-strip">
+                <span class="badge" id="enemyRarityBadge">R</span>
+                <span class="attr-chip" id="enemyAttrChip">🔥 火</span>
+                <strong id="enemyNameLbl" class="enemy-name-txt">敵機載入中...</strong>
+              </div>
+              <div class="badge combo-pill" id="comboBadge">連擊 ×0</div>
+            </div>
+
+            <div class="enemy-arena">
+              <div class="sprite-box ally-cutin" id="allySpriteBox">
+                <img class="battle-gif" id="patrolAllyGif" alt="我方機體攻擊動畫">
+                <div class="sprite-caption" id="patrolAllyCap">待命中</div>
+              </div>
+              <div class="sprite-box" id="enemySpriteBox">
+                <img class="battle-gif" id="patrolEnemyGif" alt="敵方機體動畫">
+                <div class="sprite-caption" id="patrolEnemyCap">敵機</div>
+              </div>
+            </div>
+
+            <div class="stage-bottom-bar">
+              <div class="stage-bar-meta">
+                <span id="enemyHpTxt">HP 0 / 0</span>
+                <span id="feverTxt" style="color:#ffd859">FEVER 0%</span>
+              </div>
+              <div class="bar"><div class="bar-fill enemy" id="enemyHpBar" style="width:100%"></div></div>
+              <div class="bar sm" style="margin-top:3px"><div class="bar-fill fever" id="feverBar" style="width:0%"></div></div>
+            </div>
+            <div id="dmgLayer"></div>
+          </div>
+
+          <!-- Stage Boss Summon Progress & Action Bar -->
+          <div class="boss-summon-box">
+            <div class="boss-gauge-head">
+              <span class="tiny">頭目進度：<b class="gold-txt" id="bossGaugeTxt">0 / 10</b></span>
+              <span class="tiny" id="areaClearedTag">未通關</span>
+            </div>
+            <div class="bar sm"><div class="bar-fill boss" id="bossGaugeBar" style="width:0%"></div></div>
+            <div class="patrol-cta-row">
+              <button class="btn red" id="btnTapAtk">⚡ 連打 TAP!</button>
+              <button class="btn boss-go" id="btnChallengeAreaBoss" disabled>👑 召喚頭目</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Right / Bottom: Squad & Controls -->
+      <div class="patrol-side-col">
+        <div class="panel squad-panel">
+          <div class="panel-head compact-head">
+            <h3>🚀 小隊 <span class="tiny gold-txt" id="squadPowInline"></span></h3>
+            <div style="display:flex;gap:5px">
+              <button class="btn xs ghost" id="btnAutoSquad">✨ 自動編隊</button>
+              <button class="btn xs blue" id="btnGoUnits">機體養成</button>
+            </div>
+          </div>
+          <div class="tiny leader-line" id="leaderSkillBanner">👑 隊長技能（第1格）：—</div>
+          <div class="squad-grid" id="patrolSquadGrid"></div>
+          <div class="tiny hide-mobile" style="margin-top:6px">點選隊伍格位可鎖定更換位置；第 1 格機體將觸發「隊長技能」強化全隊！</div>
+        </div>
+
+        <div class="panel patrol-log-panel" id="patrolLogPanel">
+          <div class="panel-head compact-head">
+            <h3>📡 戰場設定與紀錄</h3>
+            <label class="tiny" style="display:flex;align-items:center;gap:5px;cursor:pointer">
+              <input type="checkbox" id="chkAutoPatrol" checked> 自動掛機出擊
+            </label>
+          </div>
+          <div class="stat-grid" style="margin-top:0">
+            <div class="stat-cell"><div class="k">累計擊破</div><div class="v" id="stKills">0</div></div>
+            <div class="stat-cell"><div class="k">小隊戰力</div><div class="v gold" id="stSquadPow">0</div></div>
+            <div class="stat-cell"><div class="k">圖鑑加成</div><div class="v" id="stDexBonus">+0%</div></div>
+          </div>
+          <div class="log-box" id="patrolLog">準備出擊…</div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <!-- ==================== PAGE 2: UNITS & GROWTH ==================== -->
+  <section class="page" id="p-units">
+    <div class="two-col">
+      <div>
+        <div class="panel" id="unitDetailPanel">
+          <div class="panel-head">
+            <h2 id="uDetailName">請選擇機體</h2>
+            <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap" id="uDetailBadges"></div>
+          </div>
+
+          <div class="unit-preview-box">
+            <img id="uDetailGif" alt="機體戰鬥動畫">
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap">
+            <span class="tiny" id="uDetailSeries">系列・檔案名</span>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <button class="btn xs ghost" id="btnReplayGif">🔄 重播</button>
+              <button class="btn xs blue" id="btnDeployPatrol">編入巡邏隊</button>
+              <button class="btn xs green" id="btnDeployRaid">編入Raid隊</button>
+            </div>
+          </div>
+
+          <div class="stat-grid" id="uStatGrid"></div>
+
+          <div class="subtabs" id="growthSubtabs" style="margin-top:8px">
+            <button data-gt="basic" class="on">等級/+強化/進化</button>
+            <button data-gt="skill">技能/技能支援</button>
+            <button data-gt="pot">潛能/覺醒</button>
+            <button data-gt="gear">裝備/石版</button>
+          </div>
+
+          <div id="growthTabBody"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="panel">
+          <div class="panel-head">
+            <h3>🛡️ 機庫清單（<span id="hangarCount">0</span> 台）</h3>
+            <select id="hangarSort" style="width:auto;padding:4px 8px;font-size:12px">
+              <option value="power">依戰力排序</option>
+              <option value="rarity">依稀有度</option>
+              <option value="lv">依等級</option>
+              <option value="attr">依屬性</option>
+            </select>
+          </div>
+          <div class="btn-row" style="margin-bottom:8px">
+            <select id="hangarAttrFilter" style="flex:1">
+              <option value="">全部屬性</option>
+              <option value="fire">🔥 火</option>
+              <option value="water">💧 水</option>
+              <option value="wind">🌪️ 風</option>
+              <option value="light">✨ 光</option>
+              <option value="dark">🌑 暗</option>
+            </select>
+            <input type="search" id="hangarSearch" placeholder="搜尋高達名稱或型號…" style="flex:1.5">
+          </div>
+          <div class="card-grid" id="hangarGrid" style="max-height:520px;overflow-y:auto;padding-right:2px"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== PAGE 3: DUNGEONS / TOWER / ARENA / RAID ==================== -->
+  <section class="page" id="p-dungeon">
+    <div class="subtabs" id="dungeonSubtabs">
+      <button data-dt="special" class="on">🌋 特殊地城</button>
+      <button data-dt="tower">🗼 試煉塔</button>
+      <button data-dt="arena">🏆 競技場</button>
+      <button data-dt="raid">🤝 協力Raid</button>
+    </div>
+    <div id="dungeonBody"></div>
+  </section>
+
+  <!-- ==================== PAGE 4: FORGE / TABLETS / SHOP ==================== -->
+  <section class="page" id="p-forge">
+    <div class="subtabs" id="forgeSubtabs">
+      <button data-ft="craft" class="on">⚒️ 裝備鍛造</button>
+      <button data-ft="tablets">💠 石版倉庫</button>
+      <button data-ft="shop">🛒 補給商店</button>
+    </div>
+    <div id="forgeBody"></div>
+  </section>
+
+  <!-- ==================== PAGE 5: GACHA / EVENTS / SAVE ==================== -->
+  <section class="page" id="p-gacha">
+    <div class="gacha-portal">
+      <h2 style="font-size:17px;font-weight:900;color:#ffd859">MS 開發彈射甲板・扭蛋召喚</h2>
+      <p class="muted" style="color:#e2e8f0;margin-top:2px">收錄全 175 台《SD高達G世紀》高清優化 GIF 機體！重複機體轉化為「潛能碎片」。</p>
+      <div style="display:flex;gap:5px;align-items:center;margin-top:6px;flex-wrap:wrap">
+        <span class="badge UR">UR 4%</span>
+        <span class="badge SSR">SSR 14%</span>
+        <span class="badge SR">SR 42%</span>
+        <span class="badge R">R 40%</span>
+        <span class="badge" id="pityBadge" style="border-color:#ffd859;color:#ffd859">保底：0/50</span>
+      </div>
+    </div>
+
+    <div class="subtabs" id="gachaSubtabs">
+      <button data-ev="banners" class="on">🎰 機體轉蛋</button>
+      <button data-ev="events">🎁 登入・輪盤・任務</button>
+      <button data-ev="save">💾 存檔與匯入</button>
+    </div>
+    <div id="gachaBody"></div>
+  </section>
+
+  <!-- ==================== PAGE 6: MS ENCYCLOPEDIA (DEX) ==================== -->
+  <section class="page" id="p-dex">
+    <div class="panel">
+      <div class="panel-head">
+        <h2>📖 175 台高達高清 GIF 圖鑑</h2>
+        <span class="badge evo" id="dexProgressBadge">0 / 175 (+0%)</span>
+      </div>
+      <div class="tiny" style="margin-bottom:8px">
+        全 175 張 GIF 皆已完成 <b>2× Scale2x 高清放大 + 去背 + 官方高達命名</b>。點任一機體可看完整 GIF、檔名與下載！
+      </div>
+      <div class="dex-filter-grid" style="margin-bottom:8px">
+        <select id="dexSeriesFilter"><option value="">全部系列</option></select>
+        <select id="dexAttrFilter">
+          <option value="">全部屬性</option>
+          <option value="fire">🔥 火</option>
+          <option value="water">💧 水</option>
+          <option value="wind">🌪️ 風</option>
+          <option value="light">✨ 光</option>
+          <option value="dark">🌑 暗</option>
+        </select>
+        <select id="dexRarityFilter">
+          <option value="">全部稀有度</option>
+          <option value="UR">UR</option>
+          <option value="SSR">SSR</option>
+          <option value="SR">SR</option>
+          <option value="R">R</option>
+        </select>
+        <input type="search" id="dexSearch" placeholder="搜尋高達名稱、型號、GIF檔名…">
+      </div>
+      <div class="card-grid" id="dexGrid"></div>
+    </div>
+  </section>
+
+  <!-- Bottom Mobile Navigation Dock -->
+  <nav class="mobile-nav" aria-label="行動端主導覽">
+    <button data-page="p-patrol" class="on"><span class="ico">⚔️</span>巡邏</button>
+    <button data-page="p-units"><span class="ico">🛠️</span>機體</button>
+    <button data-page="p-dungeon"><span class="ico">🏰</span>副本</button>
+    <button data-page="p-forge"><span class="ico">⚙️</span>鍛造</button>
+    <button data-page="p-gacha"><span class="ico">🎰</span>扭蛋</button>
+    <button data-page="p-dex"><span class="ico">📖</span>圖鑑</button>
+  </nav>
+</div>
+
+<!-- ==================== MODAL: FULLSCREEN TURN-BASED COMMAND BATTLE ==================== -->
+<div class="modal-backdrop battle-fs" id="battleModal">
+  <div class="modal-card battle-card">
+    <div class="cb-header">
+      <div style="min-width:0;flex:1">
+        <h2 id="cbTitle" class="cb-title">頭目指令戰鬥</h2>
+        <div class="tiny cb-leader" id="cbLeaderInfo">👑 隊長技能</div>
+      </div>
+      <div style="display:flex;gap:5px;flex-shrink:0">
+        <button class="btn xs ghost" id="cbAutoBtn">AUTO：開</button>
+        <button class="btn xs ghost" id="cbSpeedBtn">1×</button>
+        <button class="btn xs red" id="cbExitBtn">撤退</button>
+      </div>
+    </div>
+
+    <div class="cb-stage" id="cbStage">
+      <div class="cb-row cb-enemies" id="cbEnemyRow"></div>
+      <div class="cb-showcase" id="cbShowcase">
+        <img id="cbActionGif" alt="戰鬥演出動畫" style="display:none">
+        <div style="flex:1;min-width:0">
+          <div class="cb-act-title" id="cbActionTitle">ATB 行動條蓄力中…</div>
+          <div class="tiny cb-act-desc" id="cbActionDesc">點擊敵方機體可切換集火目標</div>
+        </div>
+      </div>
+      <div class="cb-allies-grid" id="cbAllyRow"></div>
+      <div class="cb-fx-layer" id="cbFxLayer"></div>
+    </div>
+
+    <div class="cb-cmd-bar" id="cbCmdBar"></div>
+    <div class="log-box cb-log" id="cbLog"></div>
+    <div id="cbResultBox" style="display:none;margin-top:8px"></div>
+  </div>
+</div>
+
+<!-- ==================== MODAL: GENERIC (GACHA / REROLL / OFFLINE / DEX) ==================== -->
+<div class="modal-backdrop" id="infoModal">
+  <div class="modal-card">
+    <div class="panel-head" style="margin-bottom:10px">
+      <h2 id="infoModalTitle">資訊</h2>
+      <button class="btn xs ghost" id="infoModalClose">✕ 關閉</button>
+    </div>
+    <div id="infoModalBody"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="js/data_units.js"></script>
+<script src="js/data_game.js"></script>
+<script src="js/engine_growth.js"></script>
+<script src="js/engine_battle.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

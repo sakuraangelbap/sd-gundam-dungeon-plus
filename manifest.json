@@ -1,0 +1,17 @@
+{
+  "name": "SD高達地城＋",
+  "short_name": "高達地城+",
+  "description": "參考《怪物地城＋》完整玩法打造的高達地城離線頁遊",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "portrait-primary",
+  "background_color": "#090e16",
+  "theme_color": "#0b111a",
+  "icons": [
+    {
+      "src": "assets/thumbs/017.webp",
+      "sizes": "112x112",
+      "type": "image/webp"
+    }
+  ]
+}
