@@ -1,6 +1,9 @@
 // SD Gundam Dungeon+ — Main Application Controller
 (function () {
   const SAVE_KEY = 'sdgundam_dungeon_plus_v2';
+  const SAVE_BACKUP_KEY = SAVE_KEY + '_backup';
+  const SAVE_CORRUPT_KEY = SAVE_KEY + '_corrupt';
+  const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const $ = id => document.getElementById(id);
 
   let S = null;
@@ -22,6 +25,17 @@
   let patrolAttackerIdx = 0;
   let patrolTimer = null;
   let patrolLogs = [];
+  let saveDisabled = false;
+  let saveTimer = null;
+  let lastSaveAt = 0;
+  let lastBackupSaveAt = 0;
+  let saveFailureWarned = false;
+  let lastAllyGifAt = 0;
+  let lastHudRenderAt = 0;
+  let lastCbActionKey = '';
+  let lastCbCmdKey = '';
+  let lastCbLogHtml = '';
+  let lastCacheClearAt = 0;
 
   // Toast helper
   let toastTimer = null;
@@ -159,17 +173,60 @@
     return s;
   }
 
-  function loadState() {
+  function saveChecksum(text) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      h ^= text.charCodeAt(i);
+      h = Math.imul(h, 0x01000193);
+    }
+    return (h >>> 0).toString(16);
+  }
+
+  function parseSaveRecord(str) {
+    if (!str) return null;
     try {
-      const str = localStorage.getItem(SAVE_KEY);
-      if (str) {
-        S = normalizeState(JSON.parse(str));
-        return;
+      const parsed = JSON.parse(str);
+      if (parsed && typeof parsed.body === 'string' && parsed.checksum) {
+        if (saveChecksum(parsed.body) !== parsed.checksum) return null;
+        const state = JSON.parse(parsed.body);
+        if (!state || typeof state !== 'object' || !state.owned) return null;
+        return { state, savedAt: Number(parsed.savedAt) || Number(state.lastSeen) || 0 };
       }
+      if (parsed && typeof parsed === 'object' && parsed.owned) {
+        return { state: parsed, savedAt: Number(parsed.lastSeen) || 0 };
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function readSaveRecord(key) {
+    try { return parseSaveRecord(localStorage.getItem(key)); } catch (e) { return null; }
+  }
+
+  function loadState() {
+    let primaryRaw = null;
+    try { primaryRaw = localStorage.getItem(SAVE_KEY); } catch (e) {}
+    const primary = parseSaveRecord(primaryRaw);
+    const backup = readSaveRecord(SAVE_BACKUP_KEY);
+    const candidates = [primary, backup].filter(Boolean).sort((a, b) => b.savedAt - a.savedAt);
+    for (const cand of candidates) {
+      try {
+        S = normalizeState(cand.state);
+        if (!primary && backup && cand === backup) {
+          setTimeout(() => toast('🛟 主存檔損壞，已自動由備份存檔回復進度'), 300);
+        }
+        return;
+      } catch (e) { console.warn('Save candidate invalid', e); }
+    }
+    if (primaryRaw) {
+      // Keep the unreadable record for manual recovery instead of silently destroying it.
+      try { localStorage.setItem(SAVE_CORRUPT_KEY, primaryRaw); } catch (e) {}
+    }
+    try {
       // Auto-migrate from original v1 localStorage if present!
-      const v1 = localStorage.getItem('sdgundam_emugif_offline_v1');
+      const v1 = readSaveRecord('sdgundam_emugif_offline_v1');
       if (v1) {
-        S = normalizeState(JSON.parse(v1));
+        S = normalizeState(v1.state);
         S.dia = Math.max(S.dia, 3000);
         S.gold = Math.max(S.gold, 8000);
         toast('✨ 已自動繼承舊版存檔並升級至 SD高達地城＋！');
@@ -179,9 +236,68 @@
     S = defState();
   }
 
-  function saveState() {
+  function packSaveRecord() {
     S.lastSeen = Date.now();
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(S)); } catch (e) {}
+    const body = JSON.stringify(S);
+    return JSON.stringify({ v: 3, savedAt: S.lastSeen, checksum: saveChecksum(body), body });
+  }
+
+  function writeSaveRecord(packed, force) {
+    let ok = true;
+    try { localStorage.setItem(SAVE_KEY, packed); } catch (e) { ok = false; }
+    const now = Date.now();
+    if (force || now - lastBackupSaveAt > 15000) {
+      try {
+        localStorage.setItem(SAVE_BACKUP_KEY, packed);
+        lastBackupSaveAt = now;
+      } catch (e) {
+        if (ok) {
+          try {
+            localStorage.removeItem(SAVE_CORRUPT_KEY);
+            localStorage.setItem(SAVE_BACKUP_KEY, packed);
+            lastBackupSaveAt = now;
+          } catch (e2) {}
+        } else {
+          ok = false;
+        }
+      }
+    }
+    return ok;
+  }
+
+  function saveState(force) {
+    if (saveDisabled || !S) return false;
+    const now = Date.now();
+    if (!force && now - lastSaveAt < 1500) {
+      if (!saveTimer) {
+        saveTimer = setTimeout(() => { saveTimer = null; saveState(true); }, 1600 - (now - lastSaveAt));
+      }
+      return true;
+    }
+    lastSaveAt = now;
+    const packed = packSaveRecord();
+    if (writeSaveRecord(packed, force)) {
+      saveFailureWarned = false;
+      return true;
+    }
+    // iOS can evict/freeze web data under storage pressure, especially if the old
+    // service worker cached over 100MB of GIFs. Free Cache Storage, then retry once.
+    if ('caches' in window && now - lastCacheClearAt > 60000) {
+      lastCacheClearAt = now;
+      caches.keys()
+        .then(keys => Promise.all(keys.map(k => caches.delete(k))))
+        .then(() => {
+          if (!writeSaveRecord(packed, true) && !saveFailureWarned) {
+            saveFailureWarned = true;
+            toast('⚠️ 存檔空間不足，請立即到「扭蛋活動 → 存檔」匯出備份');
+          }
+        })
+        .catch(() => {});
+    } else if (!saveFailureWarned) {
+      saveFailureWarned = true;
+      toast('⚠️ 存檔失敗，請立即到「扭蛋活動 → 存檔」匯出備份');
+    }
+    return false;
   }
 
   function giveBundle(bundle) {
@@ -303,7 +419,11 @@
     const hp = Math.round(a.recPower * 0.55 * (0.85 + Math.random() * 0.35));
     patrolEnemy = { u, hp, maxHp: hp };
 
-    $('patrolStage').style.backgroundImage = `url('${a.bg}')`;
+    const stage = $('patrolStage');
+    if (stage.dataset.bg !== a.bg) {
+      stage.style.backgroundImage = `url('${a.bg}')`;
+      stage.dataset.bg = a.bg;
+    }
     $('patrolWorldTitle').textContent = `${w.name} — ${a.name}`;
     $('enemyRarityBadge').className = 'badge ' + u.rarity;
     $('enemyRarityBadge').textContent = u.rarity;
@@ -311,7 +431,16 @@
     $('enemyAttrChip').innerHTML = `${at.icon} ${at.name}`;
     $('enemyAttrChip').style.cssText = `color:${at.color};background:${at.bg};border:1px solid ${at.color}55`;
     $('enemyNameLbl').textContent = `${u.name}`;
-    $('patrolEnemyGif').src = u.gif;
+    const enemyImg = $('patrolEnemyGif');
+    if (curPage === 'p-patrol' && !document.hidden) {
+      if (enemyImg.dataset.uid != u.id) {
+        enemyImg.src = u.gif;
+        enemyImg.dataset.uid = u.id;
+      }
+    } else {
+      // Defer decoding a fresh multi-MB GIF while another page/background is shown.
+      enemyImg.dataset.uid = '';
+    }
     $('patrolEnemyCap').textContent = `${u.code}・${u.name}`;
     updatePatrolBars();
   }
@@ -340,6 +469,7 @@
   function spawnFloatText(containerId, text, kind, xPct, yPct) {
     const layer = $(containerId);
     if (!layer) return;
+    while (layer.children.length >= 10) layer.firstChild.remove();
     const d = document.createElement('div');
     d.className = 'float-num ' + (kind || 'dmg');
     d.textContent = text;
@@ -353,7 +483,7 @@
     patrolLogs.unshift(msg);
     if (patrolLogs.length > 18) patrolLogs.length = 18;
     const box = $('patrolLog');
-    if (box) box.innerHTML = patrolLogs.join('<br>');
+    if (box && curPage === 'p-patrol' && !document.hidden) box.innerHTML = patrolLogs.join('<br>');
   }
 
   function doPatrolAttack(isManual) {
@@ -379,11 +509,16 @@
 
     patrolEnemy.hp -= dmg;
 
-    if (curPage === 'p-patrol') {
+    if (curPage === 'p-patrol' && !document.hidden) {
       const allyImg = $('patrolAllyGif');
-      if (allyImg.dataset.uid != uid) {
+      const now = Date.now();
+      const gifGap = IS_IOS ? 2600 : 1200;
+      // Rotating a fresh multi-MB animated GIF every 520ms is the main iOS
+      // memory-pressure trigger. Keep true GIF animation, but rotate less often.
+      if (allyImg.dataset.uid != uid && (isManual || !allyImg.dataset.uid || now - lastAllyGifAt >= gifGap)) {
         allyImg.src = u.gif;
         allyImg.dataset.uid = uid;
+        lastAllyGifAt = now;
       }
       $('patrolAllyCap').textContent = `${u.name}・${u.s1}`;
       const eBox = $('enemySpriteBox');
@@ -427,9 +562,12 @@
 
       addPatrolLog(`💥 擊破 <b>${patrolEnemy.u.name}</b>！+${fmt(g)} 金幣${dropTxt}`);
       spawnPatrolEnemy();
-      renderHud();
+      if (!document.hidden && Date.now() - lastHudRenderAt >= 1000) {
+        lastHudRenderAt = Date.now();
+        renderHud();
+      }
       saveState();
-    } else if (curPage === 'p-patrol') {
+    } else if (curPage === 'p-patrol' && !document.hidden) {
       updatePatrolBars();
     }
   }
@@ -483,11 +621,33 @@
     }
     $('chkAutoPatrol').checked = S.autoPatrol !== false;
     if ($('chkAutoPatrolMob')) $('chkAutoPatrolMob').checked = S.autoPatrol !== false;
+    if (patrolEnemy) {
+      const enemyImg = $('patrolEnemyGif');
+      if (enemyImg.dataset.uid != patrolEnemy.u.id) {
+        enemyImg.src = patrolEnemy.u.gif;
+        enemyImg.dataset.uid = patrolEnemy.u.id;
+      }
+    }
+    const firstAllyId = S.squad.find(id => id !== null && S.owned[id]);
+    if (firstAllyId !== undefined) {
+      const allyImg = $('patrolAllyGif');
+      const shownAllyId = Number(allyImg.dataset.uid);
+      if (!allyImg.dataset.uid || !S.squad.includes(shownAllyId)) {
+        allyImg.src = window.UNITS[firstAllyId].gif;
+        allyImg.dataset.uid = firstAllyId;
+        lastAllyGifAt = Date.now();
+      }
+    }
+    const logBox = $('patrolLog');
+    if (logBox && patrolLogs.length) logBox.innerHTML = patrolLogs.join('<br>');
     updatePatrolBars();
   }
 
   // ==================== COMMAND BATTLE LAUNCHER & MODAL ====================
   function launchCommandBattle(cfg, onVictoryRewards) {
+    lastCbActionKey = '';
+    lastCbCmdKey = '';
+    lastCbLogHtml = '';
     const ok = window.CommandBattle.start(cfg, S, renderCommandBattleModal, res => {
       const box = $('cbResultBox');
       box.style.display = 'block';
@@ -530,7 +690,11 @@
   function renderCommandBattleModal(st) {
     $('cbTitle').textContent = `${st.title}（第 ${st.turnCount} 行動）`;
     $('cbLeaderInfo').textContent = `👑 隊長技能：${st.leaderText}`;
-    $('cbStage').style.backgroundImage = `url('${st.bg}')`;
+    const cbStage = $('cbStage');
+    if (cbStage.dataset.bg !== st.bg) {
+      cbStage.style.backgroundImage = `url('${st.bg}')`;
+      cbStage.dataset.bg = st.bg;
+    }
     $('cbAutoBtn').textContent = `AUTO：${st.auto ? '開' : '關'}`;
     $('cbAutoBtn').className = `btn xs ${st.auto ? 'green' : 'ghost'}`;
     $('cbSpeedBtn').textContent = `速度：${st.speed}×`;
@@ -556,7 +720,7 @@
             ${attrChipHtml(c.attr)}
             <span class="tiny">${c.alive ? fmt(c.hp) : '擊破'}</span>
           </div>
-          <img src="${c.isBoss ? c.gif : c.thumb}" alt="${c.name}">
+          <img src="${c.thumb}" alt="${c.name}" decoding="async">
           <div class="cname">${c.name}</div>
           <div class="bar sm" style="margin-top:3px"><div class="bar-fill ${isEnemy ? 'enemy' : 'hp'}" style="width:${hpPct}%"></div></div>
           <div class="bar sm" style="margin-top:2px;height:4px"><div class="bar-fill atb" style="width:${atbPct}%"></div></div>
@@ -571,27 +735,43 @@
       el.onclick = () => window.CommandBattle.selectTarget(el.dataset.target);
     });
 
-    // Action GIF showcase
+    // Action GIF showcase. Only touch the GIF/floaters when the action
+    // actually changes; re-setting img.src every ATB tick restarts decoding
+    // and was a major iOS freeze trigger.
     if (st.lastAction) {
-      const img = $('cbActionGif');
-      img.style.display = 'block';
-      img.src = st.lastAction.gif;
-      $('cbActionTitle').textContent = `${st.lastAction.actor.name} ▶ 【${st.lastAction.skillName}】`;
-      $('cbActionDesc').textContent = st.logs[0] || '';
-      if (st.lastAction.effects && st.lastAction.effects.length) {
-        st.lastAction.effects.slice(0, 4).forEach((fx, i) => {
-          spawnFloatText('cbFxLayer', fx.text, fx.kind, 25 + i * 18 + Math.random() * 8, 22 + Math.random() * 35);
-        });
+      const actionKey = `${st.turnCount}|${st.lastAction.actor.uid}|${st.lastAction.skillName}|${st.logs[0] || ''}`;
+      if (actionKey !== lastCbActionKey) {
+        lastCbActionKey = actionKey;
+        const img = $('cbActionGif');
+        img.style.display = 'block';
+        if (img.dataset.gif !== st.lastAction.gif) {
+          img.src = st.lastAction.gif;
+          img.dataset.gif = st.lastAction.gif;
+        }
+        $('cbActionTitle').textContent = `${st.lastAction.actor.name} ▶ 【${st.lastAction.skillName}】`;
+        $('cbActionDesc').textContent = st.logs[0] || '';
+        if (st.lastAction.effects && st.lastAction.effects.length) {
+          st.lastAction.effects.slice(0, 4).forEach((fx, i) => {
+            spawnFloatText('cbFxLayer', fx.text, fx.kind, 25 + i * 18 + Math.random() * 8, 22 + Math.random() * 35);
+          });
+        }
       }
     }
 
-    // Command buttons when awaiting player input
+    // Command buttons when awaiting player input. Rebuild only when the
+    // command state changes, not on every ATB tick.
     const cmdBar = $('cbCmdBar');
-    if (st.awaitingCommand) {
-      const actor = st.allies.find(a => a.uid === st.activeUid);
-      const s2Cfg = window.SKILL_TYPES[actor.s2Type] || window.SKILL_TYPES.burst;
-      const s3Cfg = actor.s3Type ? window.SKILL_TYPES[actor.s3Type] : null;
-      cmdBar.innerHTML = `
+    const cmdActor = st.awaitingCommand ? st.allies.find(a => a.uid === st.activeUid) : null;
+    const cmdKey = cmdActor
+      ? `cmd|${cmdActor.uid}|${cmdActor.s2Cd}|${cmdActor.s3Cd}|${cmdActor.s3 || ''}`
+      : `wait|${st.finished}|${st.auto}`;
+    if (cmdKey !== lastCbCmdKey) {
+      lastCbCmdKey = cmdKey;
+      if (cmdActor) {
+        const actor = cmdActor;
+        const s2Cfg = window.SKILL_TYPES[actor.s2Type] || window.SKILL_TYPES.burst;
+        const s3Cfg = actor.s3Type ? window.SKILL_TYPES[actor.s3Type] : null;
+        cmdBar.innerHTML = `
         <button class="cmd-btn" data-cmd="1">
           <div class="ckey">指令 1 · 通常主武裝</div>
           <div class="cname">${actor.s1}</div>
@@ -607,14 +787,19 @@
           <div class="cname">${actor.s3 || '未設定同屬性支援機'}</div>
           <div class="cdesc">${s3Cfg ? s3Cfg.desc : '於機體養成設定同屬性技能支援解鎖'}</div>
         </button>`;
-      cmdBar.querySelectorAll('[data-cmd]').forEach(b => {
-        b.onclick = () => window.CommandBattle.useCommand(Number(b.dataset.cmd));
-      });
-    } else {
-      cmdBar.innerHTML = `<div class="tiny" style="grid-column:1/-1;text-align:center;padding:8px;color:#94a3b8">${st.finished ? '戰鬥結束' : st.auto ? '⚡ AUTO 自動指令戰鬥進行中…（點擊「AUTO：開」可切換手動下令）' : '⏳ ATB 行動條蓄力中…'}</div>`;
+        cmdBar.querySelectorAll('[data-cmd]').forEach(b => {
+          b.onclick = () => window.CommandBattle.useCommand(Number(b.dataset.cmd));
+        });
+      } else {
+        cmdBar.innerHTML = `<div class="tiny" style="grid-column:1/-1;text-align:center;padding:8px;color:#94a3b8">${st.finished ? '戰鬥結束' : st.auto ? '⚡ AUTO 自動指令戰鬥進行中…（點擊「AUTO：開」可切換手動下令）' : '⏳ ATB 行動條蓄力中…'}</div>`;
+      }
     }
 
-    $('cbLog').innerHTML = st.logs.slice(0, 12).join('<br>');
+    const logHtml = st.logs.slice(0, 12).join('<br>');
+    if (logHtml !== lastCbLogHtml) {
+      lastCbLogHtml = logHtml;
+      $('cbLog').innerHTML = logHtml;
+    }
   }
 
   function challengeAreaBoss() {
@@ -1814,15 +1999,24 @@
         </div>
       `;
       $('btnExportSave').onclick = () => {
+        saveState(true);
         const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
+        const url = URL.createObjectURL(blob);
+        a.href = url;
         a.download = `sd-gundam-dungeon-plus-save-${new Date().toISOString().slice(0, 10)}.json`;
         a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       };
       $('btnResetSave').onclick = () => {
         if (!confirm('確定要清除全部存檔重新開始嗎？')) return;
-        localStorage.removeItem(SAVE_KEY);
+        saveDisabled = true;
+        if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+        try {
+          localStorage.removeItem(SAVE_KEY);
+          localStorage.removeItem(SAVE_BACKUP_KEY);
+          localStorage.removeItem(SAVE_CORRUPT_KEY);
+        } catch (e) {}
         location.reload();
       };
       $('inpImportSave').onchange = e => {
@@ -1830,8 +2024,9 @@
         const r = new FileReader();
         r.onload = () => {
           try {
-            S = normalizeState(JSON.parse(r.result));
-            saveState();
+            const rec = parseSaveRecord(r.result);
+            S = normalizeState(rec ? rec.state : JSON.parse(r.result));
+            saveState(true);
             toast('✅ 存檔匯入成功！正在重新整理…');
             setTimeout(() => location.reload(), 600);
           } catch (err) { toast('❌ 匯入失敗：檔案格式無效'); }
@@ -2183,26 +2378,50 @@
     spawnPatrolEnemy();
     renderPatrolUI();
     renderHud();
+    saveState(true);
 
-    // Auto patrol tick
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
+
+    // Save immediately when iOS backgrounds/freezes the page; this is the
+    // last reliable moment before Safari may kill the tab.
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        saveState(true);
+      } else {
+        if (!$('battleModal').classList.contains('open')) checkOfflineRewards();
+        saveState(true);
+        renderHud();
+        if (curPage === 'p-patrol') renderPatrolUI();
+      }
+    });
+    window.addEventListener('pagehide', () => saveState(true));
+    window.addEventListener('blur', () => saveState(true));
+
+    // Auto patrol tick. Pause while hidden instead of accumulating work and
+    // decoding GIFs in the background; offline rewards settle on return.
     patrolTimer = setInterval(() => {
-      if (S.autoPatrol !== false && !$('battleModal').classList.contains('open')) {
+      if (!document.hidden && S.autoPatrol !== false && !$('battleModal').classList.contains('open')) {
         doPatrolAttack(false);
       }
     }, 520);
 
     // Passive stamina regen (+1 every 3 minutes) & periodic autosave
     setInterval(() => {
-      if (S.stamina < 100) {
+      if (!document.hidden && S.stamina < 100) {
         S.stamina = Math.min(100, S.stamina + 1 / 180);
         $('hudSt').textContent = Math.floor(S.stamina);
       }
     }, 1000);
-    setInterval(saveState, 8000);
+    setInterval(() => saveState(), 8000);
 
-    // Register Service Worker for offline play
+    // Register Service Worker for offline play. updateViaCache:'none' makes
+    // iOS pick up the fixed worker instead of keeping the old GIF-hoarding one.
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
+      navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+        .then(reg => reg.update().catch(() => {}))
+        .catch(() => {});
     }
   }
 
