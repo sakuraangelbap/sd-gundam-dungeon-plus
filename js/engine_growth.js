@@ -207,12 +207,13 @@ window.Growth = (function () {
       : window.EQUIP_TYPES[Math.floor(Math.random() * window.EQUIP_TYPES.length)];
     if (!rInfo || !tInfo) return { ok: false, msg: '無效的裝備配方' };
 
-    const needMats = 5;
+    const needMats = rarityKey==='LR'?12:5;
     const matKey = rInfo.costMat;
     if ((S.items[matKey] || 0) < needMats) {
       return { ok: false, msg: `${rarityKey} 開發素材核心不足（需要 ${needMats} 個，目前 ${S.items[matKey] || 0}）` };
     }
-    S.items[matKey] -= needMats;
+    if(rarityKey==='LR'&&(S.items.engraveStone||0)<2)return{ok:false,msg:'LR鍛造需要刻印石 ×2'};
+    S.items[matKey] -= needMats; if(rarityKey==='LR')S.items.engraveStone-=2;
 
     const baseMain = { atk: 42, def: 32, hp: 280, spd: 11 }[tInfo.mainStat] || 35;
     const roll = 0.85 + Math.random() * 0.35; // 裝備厳選隨機數值 85% ~ 120%
@@ -250,7 +251,7 @@ window.Growth = (function () {
 
   // Generate a Tablet (石版) drop from MA Boss Dungeon
   function createTablet(rarityKey, S) {
-    const rMult = { R: 1.0, SR: 1.45, SSR: 2.0, UR: 2.8 }[rarityKey] || 1.0;
+    const rMult = { R: 1.0, SR: 1.45, SSR: 2.0, UR: 2.8, LR: 3.9 }[rarityKey] || 1.0;
     const tpl = window.TABLET_TEMPLATES[Math.floor(Math.random() * window.TABLET_TEMPLATES.length)];
     const val = Math.round(tpl.base * rMult * (0.88 + Math.random() * 0.25));
     const tab = {

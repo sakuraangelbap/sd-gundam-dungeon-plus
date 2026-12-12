@@ -1034,7 +1034,7 @@
       return `
         <div class="unit-card ${st.rarity} ${id === selUnitId ? 'selected' : ''}" data-uid="${id}">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="badge ${st.rarity}" style="padding:1px 4px;font-size:9px">${st.rarity}</span>
+            <span class="badge ${st.rarity}" style="padding:1px 4px;font-size:9px">${st.rarity}</span>${window.LR_UNITS[id]&&!st.lr?'<span class="badge LR" style="padding:1px 4px;font-size:9px">可升LR</span>':''}
             <span style="font-size:11px">${st.attrs.map(a=>window.ATTRS[a].icon).join('')}</span>
           </div>
           <img src="${u.thumb}" loading="lazy" alt="${u.name}">
@@ -1059,7 +1059,7 @@
 
     $('uDetailName').textContent = `${u.name}`;
     $('uDetailBadges').innerHTML = `
-      <span class="badge ${st.rarity}">${st.rarity}</span>
+      <span class="badge ${st.rarity}">${st.rarity}</span>${window.LR_UNITS[selUnitId]&&!st.lr?'<span class="badge LR">可升LR（雙屬性：'+window.LR_UNITS[selUnitId].attrs.map(a=>window.ATTRS[a].name).join('＋')+'）</span>':''}
       ${st.attrs.map(a=>attrChipHtml(a)).join('')}
       <span class="badge">${window.ROLES[u.role].icon}${window.ROLES[u.role].name}</span>
       ${st.evo ? '<span class="badge evo">★已進化</span>' : ''}
@@ -1314,9 +1314,9 @@
         saveState(); renderUnitsPage(); renderHud();
       };
     } else if (growthTab === 'gear') {
-      const weapons = S.equips.filter(e => e.slot === 'weapon' && (e.equippedBy === null || e.equippedBy === selUnitId));
-      const armors  = S.equips.filter(e => e.slot === 'armor'  && (e.equippedBy === null || e.equippedBy === selUnitId));
-      const freeTabs = slotIdx => S.tablets.filter(t => t.equippedBy === null || (t.equippedBy === selUnitId && o.tablets[slotIdx] === t.id));
+      const canLRGear=(u.rarity==='UR'||o.lr); const weapons = S.equips.filter(e => (canLRGear||e.rarity!=='LR') && e.slot === 'weapon' && (e.equippedBy === null || e.equippedBy === selUnitId));
+      const armors  = S.equips.filter(e => (canLRGear||e.rarity!=='LR') && e.slot === 'armor'  && (e.equippedBy === null || e.equippedBy === selUnitId));
+      const freeTabs = slotIdx => S.tablets.filter(t => (canLRGear||t.rarity!=='LR') && ( t.equippedBy === null || (t.equippedBy === selUnitId && o.tablets[slotIdx] === t.id)));
 
       const eqLabel = eq => {
         const st = window.Growth.getEquipStats(eq, selUnitId);
@@ -1489,7 +1489,7 @@
       const bu = bossPool[(fl * 7) % bossPool.length];
       const m1 = window.UNITS[(fl * 13) % window.UNITS.length];
       const m2 = window.UNITS[(fl * 29) % window.UNITS.length];
-      const floorPow = fl<=50?Math.round(1800*Math.pow(1.24,fl-1)):Math.round(1800*Math.pow(1.24,49)*Math.pow(1.13,fl-50));
+      const floorPow = fl<=50?Math.round(1800*Math.pow(1.24,fl-1)):Math.round(1800*Math.pow(1.24,49)*Math.pow(1.14,fl-50));
       const isMilestone = fl % 5 === 0;
 
       body.innerHTML = `
@@ -1612,7 +1612,7 @@
 
     } else if (dungeonTab === 'abyss') {
       if(!S.abyssAttrs||!S.abyssAttrs.length){ const pool=[...window.ABYSS_ATTRS].sort(()=>Math.random()-0.5); S.abyssAttrs=pool.slice(0,1+Math.floor(Math.random()*3)); }
-      const fl=S.abyssFloor||1; const pow=Math.round(680000*Math.pow(1.16,fl-1));
+      const fl=S.abyssFloor||1; const pow=Math.round(700000*Math.pow(1.175,fl-1));
       const bossPool=window.UNITS.filter(u=>u.rarity==='UR');
       const bu=bossPool[(fl*11)%bossPool.length];
       const valid=id=>id!==null&&S.owned[id]&&window.Growth.unitAttrs(id,S).some(a=>S.abyssAttrs.includes(a));
@@ -1740,13 +1740,14 @@
             <button class="btn sm blue" data-craft="R">鍛造 R 裝備</button>
             <button class="btn sm green" data-craft="SR">鍛造 SR 裝備</button>
             <button class="btn sm red" data-craft="UR">鍛造 UR 傳說裝備</button>
+            <button class="btn sm" style="background:linear-gradient(90deg,#f59e0b,#ec4899,#8b5cf6);color:#fff" data-craft="LR">鍛造 LR 終焉裝備（12 UR素材＋2刻印石）</button>
           </div>
         </div>
 
         <div class="panel">
           <div class="panel-head">
             <h3>🧰 裝備倉庫（${S.equips.length} 件）</h3>
-            <span class="tiny">強化(+15) → 鍛鍊(+10) → SR/UR滿等可專用化(+25%!)</span>
+            <span class="tiny">強化(+15) → 鍛鍊(+10) → SR/UR/LR滿等可專用化(+25%!) · LR裝備只限 UR/LR 機體裝備</span>
           </div>
           <div class="list-stack">
             ${S.equips.length === 0 ? '<div class="muted">尚未鍛造任何裝備，請點擊上方按鈕鍛造你的第一件高達武裝！</div>' : S.equips.slice().reverse().map(eq => {
@@ -1754,7 +1755,7 @@
               const subTxt = (eq.subs || []).map(s => `${window.STAT_LABELS[s.stat]}+${Math.round(s.val * (1 + (eq.temper || 0) * 0.04))}`).join(' · ');
               const enhCost = 400 + eq.lv * 380;
               const tmpCost = 3 + (eq.temper || 0) * 2;
-              const canExcl = (eq.rarity === 'SR' || eq.rarity === 'UR') && eq.lv >= 10 && eq.exclusiveUnitId === null;
+              const canExcl = (eq.rarity === 'SR' || eq.rarity === 'UR' || eq.rarity === 'LR') && eq.lv >= 10 && eq.exclusiveUnitId === null;
               const holder = eq.equippedBy !== null ? window.UNITS[eq.equippedBy].name : '未裝備';
               const exclName = eq.exclusiveUnitId !== null ? window.UNITS[eq.exclusiveUnitId].name : '';
               return `
@@ -2293,7 +2294,7 @@
     const list = window.UNITS.filter(u => {
       if (sVal && u.cat !== sVal) return false;
       if (aVal && !window.Growth.unitAttrs(u.id,S).includes(aVal)) return false;
-      if (rVal && window.Growth.effectiveRarity(u.id,S) !== rVal && u.rarity!==rVal) return false;
+      if (rVal==='LRABLE' && !window.LR_UNITS[u.id]) return false; else if (rVal && rVal!=='LRABLE' && window.Growth.effectiveRarity(u.id,S) !== rVal && u.rarity!==rVal) return false;
       if (q && !(u.name.toLowerCase().includes(q) || u.code.toLowerCase().includes(q) || u.gifName.toLowerCase().includes(q) || u.series.toLowerCase().includes(q))) return false;
       return true;
     });
@@ -2304,7 +2305,7 @@
       return `
         <div class="unit-card ${window.Growth.effectiveRarity(u.id,S)} ${own ? '' : 'unowned'}" data-dex="${u.id}">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="badge ${window.Growth.effectiveRarity(u.id,S)}" style="font-size:9px;padding:1px 4px">${window.Growth.effectiveRarity(u.id,S)}</span>
+            <span class="badge ${window.Growth.effectiveRarity(u.id,S)}" style="font-size:9px;padding:1px 4px">${window.Growth.effectiveRarity(u.id,S)}</span>${window.LR_UNITS[u.id]&&!(S.owned[u.id]&&S.owned[u.id].lr)?'<span class="badge LR" style="font-size:9px;padding:1px 4px">可升LR</span>':''}
             <span>${window.Growth.unitAttrs(u.id,S).map(a=>window.ATTRS[a].icon).join('')}</span>
           </div>
           <img src="${u.thumb}" loading="lazy" alt="${u.name}">
@@ -2328,7 +2329,7 @@
         <img src="${u.gif}" alt="${u.name}">
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-        <span class="badge ${window.Growth.effectiveRarity(uid,S)}">${window.Growth.effectiveRarity(uid,S)}</span>
+        <span class="badge ${window.Growth.effectiveRarity(uid,S)}">${window.Growth.effectiveRarity(uid,S)}</span>${window.LR_UNITS[uid]?'<span class="badge LR">可升LR（'+window.LR_UNITS[uid].attrs.map(a=>window.ATTRS[a].name).join('＋')+'）</span>':''}
         ${window.Growth.unitAttrs(uid,S).map(a=>attrChipHtml(a)).join('')}
         <span class="badge">${window.ROLES[u.role].icon}${window.ROLES[u.role].name}</span>
         <span class="badge">${u.series}</span>
