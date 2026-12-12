@@ -1314,7 +1314,7 @@
         saveState(); renderUnitsPage(); renderHud();
       };
     } else if (growthTab === 'gear') {
-      const canLRGear=(u.rarity==='UR'||o.lr); const weapons = S.equips.filter(e => (canLRGear||e.rarity!=='LR') && e.slot === 'weapon' && (e.equippedBy === null || e.equippedBy === selUnitId));
+      const lubTot=Object.values(o.lub||{}).reduce((a,x)=>a+(x||0),0); const lubNeed=window.LUBE_CAPS[u.rarity]?Math.ceil(window.LUBE_CAPS[u.rarity]*0.75):0; const canLRGear=(u.rarity==='UR'||o.lr||(o.evo&&lubTot>=lubNeed)); const weapons = S.equips.filter(e => (canLRGear||e.rarity!=='LR') && e.slot === 'weapon' && (e.equippedBy === null || e.equippedBy === selUnitId));
       const armors  = S.equips.filter(e => (canLRGear||e.rarity!=='LR') && e.slot === 'armor'  && (e.equippedBy === null || e.equippedBy === selUnitId));
       const freeTabs = slotIdx => S.tablets.filter(t => (canLRGear||t.rarity!=='LR') && ( t.equippedBy === null || (t.equippedBy === selUnitId && o.tablets[slotIdx] === t.id)));
 
@@ -1328,7 +1328,7 @@
         <div class="list-stack">
           <div class="item-row">
             <div class="info">
-              <div class="title">⚔️ 主武裝裝備（光束軍刀／步槍／斧）</div>
+              <div class="title">⚔️ 主武裝裝備（光束軍刀／步槍／斧）</div>${canLRGear?'<div class="desc" style="color:#f0abfc">🌈 LR裝備／石板已解鎖</div>':`<div class="desc">LR裝備／石板未解鎖：需進化＋潤滑點 ${lubTot}/${lubNeed}（上限75%）</div>`}
               <select id="gWeaponSel" style="margin-top:5px">
                 <option value="">— 未裝備武器 —</option>
                 ${weapons.map(e => `<option value="${e.id}" ${o.weaponId === e.id ? 'selected' : ''}>${eqLabel(e)}</option>`).join('')}
@@ -1747,7 +1747,7 @@
         <div class="panel">
           <div class="panel-head">
             <h3>🧰 裝備倉庫（${S.equips.length} 件）</h3>
-            <span class="tiny">強化(+15) → 鍛鍊(+10) → SR/UR/LR滿等可專用化(+25%!) · LR裝備只限 UR/LR 機體裝備</span>
+            <span class="tiny">強化(+15) → 鍛鍊(+10) → SR/UR/LR滿等可專用化(+25%!) · LR裝備/石板：UR/LR 直接可用；SSR/SR/R 進化＋潤滑點達上限75%（SSR60/SR75/R90）解鎖</span>
           </div>
           <div class="list-stack">
             ${S.equips.length === 0 ? '<div class="muted">尚未鍛造任何裝備，請點擊上方按鈕鍛造你的第一件高達武裝！</div>' : S.equips.slice().reverse().map(eq => {
