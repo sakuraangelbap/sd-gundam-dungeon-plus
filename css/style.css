@@ -1170,3 +1170,7 @@ body.immersive-mode .hud-bar { padding-top: calc(3px + env(safe-area-inset-top, 
     animation: none !important;
   }
 }
+.badge.LR{color:#111;background:linear-gradient(135deg,#ffd859,#ff7ad9,#7dd3fc);border-color:#fff}
+.unit-card.LR{border-color:#ffd859;background:linear-gradient(180deg,#33244d,#141826);box-shadow:0 0 12px rgba(255,216,89,.35)}
+.cb-allies{flex-wrap:wrap}
+.cb-allies .cb-unit{flex:1 1 17%}

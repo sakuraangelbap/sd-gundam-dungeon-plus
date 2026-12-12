@@ -15,7 +15,7 @@
   let dungeonTab = 'special';
   let forgeTab = 'craft';
   let gachaTab = 'banners';
-  let arenaMode = 5; // 1 | 3 | 5
+  let arenaMode = 5; let arenaDiff='normal'; let selAbyssSlot=0;
   let arenaRivals = [];
   let rerollDraft = null;
   let rerollCount = 0;
@@ -75,7 +75,7 @@
       worldIdx: 0,
       areaIdx: 0,
       unlockedWorld: 0,
-      unlockedArea: [0, 0], // highest unlocked area index per world
+      unlockedArea: [0,0,0,0,0,0,0],
       clearedAreas: {},
       areaKills: {},        // kills toward boss summon per areaId
       combo: 0,
@@ -87,7 +87,7 @@
       arenaPts: 100,
       arenaDailyDate: '',
       raidIdx: 0,
-      raidHp: window.RAID_BOSSES[0].hp,
+      raidHp: window.RAID_BOSSES[0].hp, abyssFloor:1, lubeWeek:'', lubeBought:{}, abyssSquad:[null,null,null,null,null], abyssAttrs:null, auxParts:[],
       rerollClaimed: false,
       loginDays: 0,
       loginLastDate: '',
@@ -97,7 +97,7 @@
       items: {
         matN: 10, matR: 6, matSR: 2, matUR: 0,
         eqShards: 15, awakenStone: 5, skillChip: 3,
-        potCore: 1, engraveStone: 1, ssrTicket: 0, urTicket: 0,
+        potCore: 1, engraveStone: 1, ssrTicket: 0, urTicket: 0, stardust:0, lubeR:0,lubeSR:0,lubeSSR:0,
       },
       owned: {},
       squad: [null, null, null, null, null],
@@ -125,7 +125,7 @@
     s.claimedMissions = raw.claimedMissions || {};
     s.equips = Array.isArray(raw.equips) ? raw.equips : [];
     s.tablets = Array.isArray(raw.tablets) ? raw.tablets : [];
-    if (!Array.isArray(s.unlockedArea)) s.unlockedArea = [0, 0];
+    if (!Array.isArray(s.unlockedArea)) s.unlockedArea=[]; while(s.unlockedArea.length<window.WORLDS.length)s.unlockedArea.push(0); s.auxParts=Array.isArray(raw.auxParts)?raw.auxParts:[]; s.abyssFloor=Math.max(1,Number(raw.abyssFloor)||1); s.abyssAttrs=Array.isArray(raw.abyssAttrs)?raw.abyssAttrs:null; s.lubeWeek=raw.lubeWeek||''; s.lubeBought=raw.lubeBought||{};
 
     // Normalize owned units (including migration from v1 saves!)
     const owned = {};
@@ -143,7 +143,7 @@
       d.supportId = (v.supportId !== undefined && v.supportId !== null) ? Number(v.supportId) : null;
       d.weaponId = v.weaponId || null;
       d.armorId = v.armorId || null;
-      d.tablets = Array.isArray(v.tablets) ? [v.tablets[0] || null, v.tablets[1] || null, v.tablets[2] || null] : [null, null, null];
+      d.auxId=v.auxId||null; d.lr=!!v.lr; d.lrDupes=Number(v.lrDupes)||0; d.lub=v.lub?{hp:Number(v.lub.hp)||0,atk:Number(v.lub.atk)||0,def:Number(v.lub.def)||0,spd:Number(v.lub.spd)||0}:{hp:0,atk:0,def:0,spd:0}; if(window.UNITS[id]&&window.UNITS[id].rarity==='UR'&&d.dupes>0&&!v.lrDupes){d.lrDupes=d.dupes;d.dupes=0;} d.tablets = Array.isArray(v.tablets) ? [v.tablets[0] || null, v.tablets[1] || null, v.tablets[2] || null] : [null, null, null];
       if (v.plus) {
         d.plus = {
           hp: Number(v.plus.hp) || 0,
@@ -171,7 +171,7 @@
     if (!s.squad.some(x => x !== null)) {
       Object.keys(owned).slice(0, 5).forEach((id, i) => s.squad[i] = Number(id));
     }
-    s.raidSquad = normSq(raw.raidSquad && raw.raidSquad.some(x => x !== null) ? raw.raidSquad : s.squad);
+    s.raidSquad = normSq(raw.raidSquad && raw.raidSquad.some(x => x !== null) ? raw.raidSquad : s.squad); s.abyssSquad=normSq(raw.abyssSquad);
     return s;
   }
 
@@ -426,8 +426,10 @@
 
   function grantUnit(unitId) {
     if (S.owned[unitId]) {
-      S.owned[unitId].dupes = (S.owned[unitId].dupes || 0) + 1;
-      return { isNew: false, unit: window.UNITS[unitId] };
+      const uu=window.UNITS[unitId];
+      if(uu.rarity==='UR'){ S.owned[unitId].lrDupes=(S.owned[unitId].lrDupes||0)+1; }
+      else S.owned[unitId].dupes=(S.owned[unitId].dupes||0)+1;
+      return { isNew: false, unit: uu, lrReady:!!(window.LR_UNITS[unitId]&&!S.owned[unitId].lr&&S.owned[unitId].lrDupes>=window.LR_FRAGMENT_COST) };
     }
     S.owned[unitId] = window.Growth.defaultOwned(unitId);
     return { isNew: true, unit: window.UNITS[unitId] };
@@ -442,7 +444,7 @@
     $('hudMedal').textContent = fmt(S.medal);
     const pow = window.Growth.calcSquadPower(S.squad, S);
     const ownedN = Object.keys(S.owned).length;
-    $('hudPowerSub').textContent = `小隊戰力 ${fmt(pow)} · 圖鑑 ${ownedN}/180`;
+    $('hudPowerSub').textContent = `小隊戰力 ${fmt(pow)} · 圖鑑 ${ownedN}/${window.UNITS.length}`;
     $('stKills').textContent = fmt(S.stats.kills);
     $('stSquadPow').textContent = fmt(pow);
     if ($('squadPowInline')) $('squadPowInline').textContent = `戰力 ${fmt(pow)}`;
@@ -603,7 +605,7 @@
     S.combo = Math.min(100, S.combo + (isManual ? 2 : 1));
     S.fever = S.fever >= 100 ? Math.max(0, S.fever - 1.5) : Math.min(100, S.fever + (isManual ? 4.5 : 1.4));
 
-    const attrMult = window.getAttrMult(u.attr, patrolEnemy.u.attr);
+    const attrMult = window.getAttrMult(window.Growth.unitAttrs(uid,S), patrolEnemy.u.attr);
     const critRate = st.crit + (st.evo && attrMult > 1 ? 30 : 0) + (isManual ? 10 : 0);
     const isCrit = Math.random() * 100 < critRate;
     const comboMult = 1 + S.combo * 0.008 + (S.fever >= 100 ? 0.8 : 0);
@@ -719,7 +721,7 @@
     const leaderId = S.squad[0];
     if (leaderId !== null && S.owned[leaderId]) {
       const lu = window.UNITS[leaderId];
-      $('leaderSkillBanner').textContent = `👑 隊長技能（${lu.name}）：${lu.leaderText}`;
+      $('leaderSkillBanner').textContent = `👑 隊長技能（${lu.name}）：${(S.owned[leaderId].lr&&lu.lrLeaderText)?lu.lrLeaderText:lu.leaderText}`;
     } else {
       $('leaderSkillBanner').textContent = '👑 隊長技能：請在第 1 格編入機體';
     }
@@ -977,9 +979,9 @@
       // Unlock next area or Back World!
       if (S.areaIdx + 1 < w.areas.length) {
         S.unlockedArea[S.worldIdx] = Math.max(S.unlockedArea[S.worldIdx], S.areaIdx + 1);
-      } else if (S.worldIdx === 0 && S.unlockedWorld === 0) {
-        S.unlockedWorld = 1;
-        S.unlockedArea[1] = 0;
+      } else if (S.worldIdx + 1 < window.WORLDS.length) {
+        S.unlockedWorld = Math.max(S.unlockedWorld, S.worldIdx + 1);
+        if(S.unlockedArea[S.worldIdx+1]===undefined)S.unlockedArea[S.worldIdx+1]=0;
       }
       const reward = {
         gold: Math.round(a.goldBase * 18),
@@ -1010,7 +1012,7 @@
 
     ids = ids.filter(id => {
       const u = window.UNITS[id];
-      if (attrF && u.attr !== attrF) return false;
+      if (attrF && !window.Growth.unitAttrs(id,S).includes(attrF)) return false;
       if (search && !(u.name.toLowerCase().includes(search) || u.code.toLowerCase().includes(search) || u.series.toLowerCase().includes(search))) return false;
       return true;
     });
@@ -1018,7 +1020,7 @@
     ids.sort((a, b) => {
       const ua = window.UNITS[a], ub = window.UNITS[b];
       const sa = window.Growth.calcUnitStats(a, S), sb = window.Growth.calcUnitStats(b, S);
-      if (sortBy === 'rarity') return (window.RARITY_ORDER[ub.rarity] - window.RARITY_ORDER[ua.rarity]) || (sb.power - sa.power);
+      if (sortBy === 'rarity') return (window.RARITY_ORDER[sb.rarity] - window.RARITY_ORDER[sa.rarity]) || (sb.power - sa.power);
       if (sortBy === 'lv') return (sb.lv - sa.lv) || (sb.power - sa.power);
       if (sortBy === 'attr') return ua.attr.localeCompare(ub.attr) || (sb.power - sa.power);
       return sb.power - sa.power;
@@ -1030,10 +1032,10 @@
       const st = window.Growth.calcUnitStats(id, S);
       const inSq = S.squad.includes(id);
       return `
-        <div class="unit-card ${u.rarity} ${id === selUnitId ? 'selected' : ''}" data-uid="${id}">
+        <div class="unit-card ${st.rarity} ${id === selUnitId ? 'selected' : ''}" data-uid="${id}">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="badge ${u.rarity}" style="padding:1px 4px;font-size:9px">${u.rarity}</span>
-            <span style="font-size:11px">${window.ATTRS[u.attr].icon}</span>
+            <span class="badge ${st.rarity}" style="padding:1px 4px;font-size:9px">${st.rarity}</span>
+            <span style="font-size:11px">${st.attrs.map(a=>window.ATTRS[a].icon).join('')}</span>
           </div>
           <img src="${u.thumb}" loading="lazy" alt="${u.name}">
           <div class="u-name">${u.name}</div>
@@ -1057,8 +1059,8 @@
 
     $('uDetailName').textContent = `${u.name}`;
     $('uDetailBadges').innerHTML = `
-      <span class="badge ${u.rarity}">${u.rarity}</span>
-      ${attrChipHtml(u.attr)}
+      <span class="badge ${st.rarity}">${st.rarity}</span>
+      ${st.attrs.map(a=>attrChipHtml(a)).join('')}
       <span class="badge">${window.ROLES[u.role].icon}${window.ROLES[u.role].name}</span>
       ${st.evo ? '<span class="badge evo">★已進化</span>' : ''}
     `;
@@ -1079,7 +1081,7 @@
     `;
 
     $('btnDeployPatrol').textContent = `編入巡邏隊(第${selPatrolSlot + 1}格)`;
-    $('btnDeployRaid').textContent = `編入Raid隊(第${selRaidSlot + 1}格)`;
+    $('btnDeployRaid').textContent = `編入Raid隊(第${selRaidSlot + 1}格)`; if($('btnDeployAbyss'))$('btnDeployAbyss').textContent=`編入深淵B隊(第${selAbyssSlot+1}格)`;
 
     document.querySelectorAll('#growthSubtabs button').forEach(b => b.classList.toggle('on', b.dataset.gt === growthTab));
     const body = $('growthTabBody');
@@ -1119,6 +1121,7 @@
           </div>
         </div>
 
+        ${['R','SR','SSR'].includes(u.rarity)?`<div class="panel" style="padding:10px;margin-bottom:8px"><strong style="font-size:13px;color:#7dd3fc">🧴 ${u.rarity}屬性點潤滑油（持有 ${S.items['lube'+u.rarity]||0} 支 · 已用 ${st.lubTotal}/${window.LUBE_CAPS[u.rarity]}）</strong><div class="tiny">每支為指定能力 +1 潤滑點（效果等同 2 點能力值；${u.rarity} 額外上限共 +${window.LUBE_CAPS[u.rarity]}，唔佔 +99 上限；目標係追近 UR，但唔會超越 LR）。</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">${['hp','atk','def','spd'].map(k=>`<button class="btn xs blue" data-lube="${k}" ${(S.items['lube'+u.rarity]||0)<1||st.lubTotal>=window.LUBE_CAPS[u.rarity]?'disabled':''}>${window.STAT_LABELS[k]} +1</button>`).join('')}</div></div>`:''}
         <div class="item-row" style="border-color:${o.evo ? '#10b981' : 'rgba(245,179,1,.45)'}">
           <div class="info">
             <div class="title">🌟 機體進化 ${o.evo ? '（已完成 ★）' : '（條件：Lv.50 且 能力+99，消耗 15,000 金幣）'}</div>
@@ -1126,6 +1129,7 @@
           </div>
           <button class="btn ${canEvo ? 'red' : 'ghost'} sm" id="gEvoBtn" ${!canEvo ? 'disabled' : ''}>${o.evo ? '★ 已進化' : '進化突破'}</button>
         </div>
+        ${window.LR_UNITS[selUnitId] ? `<div class="item-row" style="margin-top:8px;border-color:#ffd859"><div class="info"><div class="title">🌈 LR 升格 ${o.lr?'（已升格 LR）':`（UR碎片 ${o.lrDupes||0}/${window.LR_FRAGMENT_COST}）`}</div><div class="desc">雙屬性：${window.LR_UNITS[selUnitId].attrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('＋')} · 全能力 +18%、等級上限 Lv.80、+強化上限 +20<br>LR隊長技：${u.lrLeaderText||''}<br>條件：已進化 ★ + 同機 UR 碎片 ${window.LR_FRAGMENT_COST} 塊（重覆抽中 UR 自動轉碎片）</div></div><button class="btn ${!o.lr&&o.evo&&(o.lrDupes||0)>=window.LR_FRAGMENT_COST?'red':'ghost'} sm" id="gLrBtn" ${o.lr||!o.evo||(o.lrDupes||0)<window.LR_FRAGMENT_COST?'disabled':''}>${o.lr?'🌈 LR':'升格 LR'}</button></div>` : ''}
       `;
 
       const doLvUp = count => {
@@ -1178,6 +1182,8 @@
         else { window.SFX.buff(); toast(`已依【${window.ROLES[u.role].name}】推薦配點 +${done}`); saveState(); renderUnitsPage(); renderHud(); }
       };
 
+      body.querySelectorAll('[data-lube]').forEach(b=>{b.onclick=()=>{const key='lube'+u.rarity; if((S.items[key]||0)<1)return; if(Object.values(o.lub||{}).reduce((a,x)=>a+(x||0),0)>=window.LUBE_CAPS[u.rarity]){toast('潤滑油額外上限已滿');return;} S.items[key]--; o.lub[b.dataset.lube]=(o.lub[b.dataset.lube]||0)+1; window.SFX.buff(); toast(`🧴 ${window.STAT_LABELS[b.dataset.lube]} +1`); saveState(); renderUnitsPage(); renderHud();};});
+      const lrBtn=$('gLrBtn'); if(lrBtn)lrBtn.onclick=()=>{ if(o.lr||!o.evo||(o.lrDupes||0)<window.LR_FRAGMENT_COST)return; o.lrDupes-=window.LR_FRAGMENT_COST; o.lr=true; window.SFX.win(); toast(`🌈 ${u.name} 升格 LR！雙屬性解鎖！`); saveState(); renderUnitsPage(); renderHud(); };
       $('gEvoBtn').onclick = () => {
         if (!canEvo) return;
         if (S.gold < 15000) { toast('進化需要 15,000 金幣！'); return; }
@@ -1190,7 +1196,7 @@
       };
     } else if (growthTab === 'skill') {
       const s2Cfg = window.SKILL_TYPES[u.s2Type] || window.SKILL_TYPES.burst;
-      const sameAttrUnits = Object.keys(S.owned).map(Number).filter(id => id !== selUnitId && window.UNITS[id].attr === u.attr);
+      const sameAttrUnits = Object.keys(S.owned).map(Number).filter(id => id !== selUnitId && window.Growth.unitAttrs(id,S).some(a=>window.Growth.unitAttrs(selUnitId,S).includes(a)));
       const curSup = o.supportId !== null ? window.UNITS[o.supportId] : null;
       const curSupO = o.supportId !== null ? S.owned[o.supportId] : null;
       const chipNeed = o.skillLv;
@@ -1199,7 +1205,7 @@
         <div class="list-stack">
           <div class="item-row">
             <div class="info">
-              <div class="title">👑 隊長技能：${u.leaderText}</div>
+              <div class="title">👑 隊長技能：${(own&&S.owned[uid].lr&&u.lrLeaderText)?u.lrLeaderText:u.leaderText}</div>
               <div class="desc">編入出擊小隊「第 1 格」時自動發動</div>
             </div>
           </div>
@@ -1221,7 +1227,7 @@
           <div class="panel" style="padding:10px;margin:0;border-color:rgba(56,189,248,.45);background:rgba(14,24,38,.75)">
             <div style="font-size:13px;font-weight:900;color:#38bdf8;margin-bottom:4px">🔗 技能支援／技能繼承（怪物地城＋核心系統！）</div>
             <div class="tiny" style="margin-bottom:8px">
-              可選擇任一台<b>同屬性（${window.ATTRS[u.attr].icon}${window.ATTRS[u.attr].name}）</b>機體作為支援機！<br>
+              可選擇任一台<b>同屬性（${st.attrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('／')}）</b>機體作為支援機！<br>
               ① 主機體在指令戰鬥中獲得支援機的「第 2 技能」作為<b>第 3 指令技</b>！<br>
               ② 若支援機<b>已進化 ★</b>，主機體額外繼承支援機 <b>50% 的能力+值</b>！
             </div>
@@ -1263,11 +1269,12 @@
             <div class="info">
               <div class="title">💎 潛在解放（目前 ${o.pot} / 5 階段）</div>
               <div class="desc">每階段全能力 <b>+6%</b>（最高 +30%）、會心傷害 +4%、能力值+強化上限 <b>+10</b>（最高 +149）！</div>
-              <div class="tiny" style="margin-top:4px">持有重複碎片：<b class="gold-txt">${o.dupes || 0}</b> · 萬能潛能核心：<b class="gold-txt">${S.items.potCore || 0}</b></div>
+              <div class="tiny" style="margin-top:4px">持有${u.rarity==='UR'?'UR碎片':'重複碎片'}：<b class="gold-txt">${u.rarity==='UR'?(o.lrDupes||0):(o.dupes||0)}</b> · 星塵：<b class="gold-txt">${S.items.stardust||0}</b> · 萬能潛能核心：<b class="gold-txt">${S.items.potCore || 0}</b></div>
             </div>
             <div style="display:flex;gap:5px">
               <button class="btn sm" id="gPotDupe" ${o.pot >= 5 || (o.dupes || 0) < 1 ? 'disabled' : ''}>用碎片解放</button>
               <button class="btn sm blue" id="gPotCore" ${o.pot >= 5 || (S.items.potCore || 0) < 1 ? 'disabled' : ''}>用核心解放</button>
+              ${u.rarity!=='UR'?`<button class="btn sm green" id="gToStardust" ${(o.dupes||0)<1?'disabled':''}>重覆碎片轉星塵（每塊 +${window.STARDUST_RATES[u.rarity]||0}）</button>`:''}
             </div>
           </div>
 
@@ -1281,9 +1288,11 @@
           </div>
         </div>
       `;
+      const sdBtn=$('gToStardust'); if(sdBtn)sdBtn.onclick=()=>{ const n=o.dupes||0; if(n<1)return; const gain=n*(window.STARDUST_RATES[u.rarity]||0); o.dupes=0; S.items.stardust=(S.items.stardust||0)+gain; window.SFX.win(); toast(`✨ ${n} 塊重覆碎片轉化為 ${gain} 星塵`); saveState(); renderUnitsPage(); renderHud(); };
       $('gPotDupe').onclick = () => {
-        if (o.pot >= 5 || (o.dupes || 0) < 1) return;
-        o.dupes--; o.pot++;
+        const have=u.rarity==='UR'?(o.lrDupes||0):(o.dupes||0);
+        if (o.pot >= 5 || have < 1) return;
+        if(u.rarity==='UR')o.lrDupes--; else o.dupes--; o.pot++;
         window.SFX.win();
         toast(`💎 潛在解放 ${o.pot}/5！全能力 +6% & 能力上限 +10！`);
         saveState(); renderUnitsPage(); renderHud();
@@ -1346,6 +1355,9 @@
               `).join('')}
             </div>
           </div>
+          <div class="item-row"><div class="info"><div class="title">🧩 屬性輔助零件（只限 UR／LR）</div>
+          ${(u.rarity==='UR'||o.lr)?`<select id="gAuxSel" style="margin-top:5px"><option value="">— 未裝備輔助零件 —</option>${(S.auxParts||[]).filter(x=>x.equippedBy===null||x.equippedBy===selUnitId).map(x=>`<option value="${x.id}" ${o.auxId===x.id?'selected':''}>${x.icon}${x.name} (${window.STAT_LABELS[x.stat]}+${x.val}${st.attrs.includes(x.attr)?'，同屬×1.5':''})</option>`).join('')}</select>`:'<div class="desc">此機體未達 UR／LR，不能裝備輔助零件。</div>'}
+          </div></div>
           <button class="btn sm ghost" id="gGoForge">⚒️ 前往「鍛造商店」打造／強化裝備</button>
         </div>
       `;
@@ -1384,6 +1396,7 @@
           saveState(); renderUnitsPage(); renderHud();
         };
       });
+      const auxSel=$('gAuxSel'); if(auxSel)auxSel.onchange=()=>{ const old=(S.auxParts||[]).find(x=>x.id===o.auxId); if(old)old.equippedBy=null; o.auxId=auxSel.value||null; const np=(S.auxParts||[]).find(x=>x.id===o.auxId); if(np)np.equippedBy=selUnitId; window.SFX.buff(); saveState(); renderUnitsPage(); renderHud(); };
       $('gGoForge').onclick = () => switchPage('p-forge');
     }
   }
@@ -1398,12 +1411,12 @@
       for (let k = 0; k < arenaMode; k++) {
         team.push(pool[Math.floor(Math.random() * pool.length)].id);
       }
-      const p = Math.round(squadPow * mult * (arenaMode / 5));
+      const diff=window.ARENA_DIFFS.find(d=>d.id===arenaDiff)||window.ARENA_DIFFS[0]; const p = Math.round(squadPow * mult * diff.mult * (arenaMode / 5));
       return {
         name: names[Math.floor(Math.random() * names.length)] + ` #${Math.floor(100 + Math.random() * 899)}`,
         tierLbl: idx === 0 ? '🟢 穩健對手' : idx === 1 ? '🟡 同級勁敵' : '🔴 高額懸賞',
-        ptsGain: idx === 0 ? 22 : idx === 1 ? 38 : 60,
-        medalBonus: idx === 0 ? 1.0 : idx === 1 ? 1.35 : 1.85,
+        ptsGain: Math.round((idx === 0 ? 22 : idx === 1 ? 38 : 60)*diff.pts),
+        medalBonus: (idx === 0 ? 1.0 : idx === 1 ? 1.35 : 1.85)*diff.medal,
         power: p,
         team,
       };
@@ -1465,6 +1478,7 @@
               const tb = window.Growth.createTablet(t.tabletRarity, S);
               txt += `、掉落石版【${tb.name}】(${window.STAT_LABELS[tb.stat]}+${tb.val})`;
             }
+            if(t.auxAttr){ const part=window.Growth.createAuxPart(t.auxAttr,t.auxRarity||'SR',S); txt+=`、掉落輔助零件【${part.name}】(${window.STAT_LABELS[part.stat]}+${part.val}，只限UR/LR)`; }
             return txt;
           });
         };
@@ -1475,15 +1489,15 @@
       const bu = bossPool[(fl * 7) % bossPool.length];
       const m1 = window.UNITS[(fl * 13) % window.UNITS.length];
       const m2 = window.UNITS[(fl * 29) % window.UNITS.length];
-      const floorPow = Math.round(1800 * Math.pow(1.24, fl - 1));
+      const floorPow = fl<=50?Math.round(1800*Math.pow(1.24,fl-1)):Math.round(1800*Math.pow(1.24,49)*Math.pow(1.13,fl-50));
       const isMilestone = fl % 5 === 0;
 
       body.innerHTML = `
         <div class="hero-strip" style="background-image:url('assets/img/bg_trial_tower.webp');min-height:150px">
           <div class="hero-content">
             <div>
-              <h2>🗼 高達試煉巨塔 — 第 ${fl} / 50 層</h2>
-              <p>每層免費無限挑戰！每 5 層必得大量鑽石、專用化刻印石與技能晶片，第 15/30/50 層加贈 UR 確定召喚券！</p>
+              <h2>🗼 高達試煉巨塔 — 第 ${fl} / 100 層</h2>
+              <p>每層免費無限挑戰！每 5 層必得大量鑽石、專用化刻印石與技能晶片，第 15/30/50/75/100 層加贈 UR 確定召喚券，51層起難度大幅提升！</p>
             </div>
             <span class="badge UR" style="font-size:14px;padding:6px 12px">目前進度：${fl}F</span>
           </div>
@@ -1501,7 +1515,7 @@
               <div class="tiny" style="color:#34d399">通關獎勵：💎 ${isMilestone ? 300 : 80} 鑽石 + ${fmt(1500 * fl)} 金幣 + ${isMilestone ? '刻印石×2 + 技能晶片×2' : '覺醒石×2'}${fl % 15 === 0 ? ' + 🌟UR確定券×1' : ''}</div>
             </div>
           </div>
-          <button class="btn boss-go block" id="btnStartTower" ${fl > 50 ? 'disabled' : ''}>${fl > 50 ? '🏆 全 50 層完全制霸！' : `⚔️ 挑戰試煉塔第 ${fl} 層（不消耗體力）`}</button>
+          <button class="btn boss-go block" id="btnStartTower" ${fl > 100 ? 'disabled' : ''}>${fl > 100 ? '🏆 全 100 層完全制霸！' : `⚔️ 挑戰試煉塔第 ${fl} 層（不消耗體力）`}</button>
         </div>
       `;
 
@@ -1520,7 +1534,7 @@
             engraveStone: isMilestone ? 2 : 0,
             skillChip: isMilestone ? 2 : 0,
             awakenStone: isMilestone ? 0 : 2,
-            urTicket: (fl % 15 === 0 || fl === 50) ? 1 : 0,
+            urTicket: (fl % 15 === 0 || fl === 50 || fl===75 || fl===100) ? 1 : 0,
           };
           return `🎉 突破第 ${fl} 層！` + giveBundle(rw);
         });
@@ -1543,6 +1557,7 @@
             <button class="btn sm ${arenaMode === 5 ? '' : 'ghost'}" data-am="5">5 vs 5 全面會戰</button>
             <button class="btn sm blue" id="btnRefreshRivals">🔄 刷新對手</button>
           </div>
+          <div class="btn-row" style="margin-bottom:10px">${window.ARENA_DIFFS.map(d=>`<button class="btn sm ${arenaDiff===d.id?'red':'ghost'}" data-ad="${d.id}">${d.name}（${d.desc}）</button>`).join('')}</div>
           <div class="list-stack">
             ${arenaRivals.map((rv, i) => `
               <div class="item-row">
@@ -1564,6 +1579,7 @@
         b.onclick = () => { arenaMode = Number(b.dataset.am); generateArenaRivals(); renderDungeonPage(); };
       });
       $('btnRefreshRivals').onclick = () => { generateArenaRivals(); renderDungeonPage(); };
+      body.querySelectorAll('[data-ad]').forEach(b=>{b.onclick=()=>{arenaDiff=b.dataset.ad;generateArenaRivals();renderDungeonPage();};});
       $('btnArenaDaily').onclick = () => {
         S.arenaDailyDate = today;
         S.dia += lg.diaDaily;
@@ -1593,6 +1609,27 @@
           });
         };
       });
+
+    } else if (dungeonTab === 'abyss') {
+      if(!S.abyssAttrs||!S.abyssAttrs.length){ const pool=[...window.ABYSS_ATTRS].sort(()=>Math.random()-0.5); S.abyssAttrs=pool.slice(0,1+Math.floor(Math.random()*3)); }
+      const fl=S.abyssFloor||1; const pow=Math.round(680000*Math.pow(1.16,fl-1));
+      const bossPool=window.UNITS.filter(u=>u.rarity==='UR');
+      const bu=bossPool[(fl*11)%bossPool.length];
+      const valid=id=>id!==null&&S.owned[id]&&window.Growth.unitAttrs(id,S).some(a=>S.abyssAttrs.includes(a));
+      const teamA=S.squad.filter(valid), teamB=(S.abyssSquad||[]).filter(valid);
+      body.innerHTML=`<div class="panel"><div class="panel-head"><h3>🌌 深淵模式 — 第 ${fl} 層</h3><span class="badge UR">建議總戰力 ${fmt(pow)}</span></div>
+      <div class="muted">雙小隊挑戰：巡邏小隊（A隊）＋深淵小隊（B隊）共 10 台同時出戰，兩隊隊長技同時生效。本層隨機指定屬性：<b>${S.abyssAttrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('／')}</b>，只有符合任一指定屬性的機體可出戰（LR 雙屬性任一符合即可）。</div>
+      <div style="display:flex;gap:12px;align-items:center;margin:10px 0"><img src="${bu.gif}" style="width:170px;height:115px;object-fit:contain;background:rgba(9,14,22,.6);border-radius:10px"><div><b style="color:#ffd859">深淵守關：${bu.name}</b><div class="tiny">通關獎勵：鑽石 ${250+fl*40}、金幣 ${fmt(80000*fl)}、UR素材核心×${2+Math.floor(fl/3)}，每5層掉落 UR/LR 輔助零件</div><div class="tiny">目前可出戰：A隊 ${teamA.length}/5 · B隊 ${teamB.length}/5</div></div></div>
+      <div class="tiny" style="margin-bottom:5px"><b>B隊編隊（點格位後到機體養成點「編入深淵B隊」）</b></div><div class="squad-grid" id="abyssSquadGrid"></div>
+      <div class="btn-row" style="margin-top:10px"><button class="btn sm blue" id="btnAbyssAuto">✨ 依指定屬性自動編B隊</button><button class="btn sm ghost" id="btnAbyssReroll">🎲 重抽本層屬性（100鑽）</button></div>
+      <button class="btn boss-go block" id="btnStartAbyss" style="margin-top:10px">🌌 雙小隊挑戰深淵第 ${fl} 層（體力 -15）</button></div>`;
+      renderSquadSlots('abyssSquadGrid',S.abyssSquad,selAbyssSlot,idx=>{selAbyssSlot=idx;renderDungeonPage();},idx=>{S.abyssSquad[idx]=null;saveState();renderDungeonPage();});
+      $('btnAbyssAuto').onclick=()=>{ const cand=Object.keys(S.owned).map(Number).filter(id=>valid(id)&&!S.squad.includes(id)).sort((a,b)=>window.Growth.calcUnitStats(b,S).power-window.Growth.calcUnitStats(a,S).power).slice(0,5); S.abyssSquad=[...cand]; while(S.abyssSquad.length<5)S.abyssSquad.push(null); saveState(); renderDungeonPage(); toast('已自動編入符合屬性的最強 B 隊'); };
+      $('btnAbyssReroll').onclick=()=>{ if(S.dia<100){toast('鑽石不足');return;} S.dia-=100; S.abyssAttrs=null; saveState(); renderHud(); renderDungeonPage(); };
+      $('btnStartAbyss').onclick=()=>{ if(S.stamina<15){toast('體力不足（需要15）');return;} if(teamA.length<1||teamB.length<1){toast('A隊與B隊都至少要有1台符合指定屬性的機體');return;} S.stamina-=15; saveState(); renderHud();
+        const enemies=[{unitId:bu.id,power:pow*0.42,isBoss:true,name:`【深淵守關】${bu.name}`},...[0,1,2,3].map(i=>({unitId:bossPool[(fl*7+i*13)%bossPool.length].id,power:pow*0.16,isBoss:false}))];
+        launchCommandBattle({title:`深淵模式 第 ${fl} 層（${S.abyssAttrs.map(a=>window.ATTRS[a].name).join('/')}）`,bg:'assets/img/bg_cyber_rift.webp',mode:'abyss',squadIds:[...teamA,...teamB],leaderIds:[teamA[0],teamB[0]],enemies},()=>{ S.abyssFloor++; S.abyssAttrs=null; S.stats.bossWins=(S.stats.bossWins||0)+1; let txt=giveBundle({dia:250+fl*40,gold:80000*fl,matUR:2+Math.floor(fl/3)}); if(fl%5===0){const part=window.Growth.createAuxPart('random',fl>=20?'LR':'UR',S); txt+=`、掉落輔助零件【${part.name}】`;} return `🌌 深淵第 ${fl} 層突破！`+txt; });
+      };
     } else if (dungeonTab === 'raid') {
       const rb = window.RAID_BOSSES[S.raidIdx] || window.RAID_BOSSES[0];
       const bu = window.UNITS[rb.unitId];
@@ -1826,8 +1863,11 @@
           saveState(); renderHud(); renderForgePage();
         };
       });
+    } else if (forgeTab === 'aux') {
+      body.innerHTML=`<div class="panel"><div class="panel-head"><h3>🧩 屬性輔助零件倉庫（${(S.auxParts||[]).length} 件）</h3><span class="tiny">只限 UR／LR · 同屬性效果 ×1.5 · 來源：裝備極難關／深淵每5層</span></div><div class="list-stack">${(S.auxParts||[]).length===0?'<div class="muted">尚未獲得輔助零件，請挑戰副本「裝備極難關」。</div>':S.auxParts.slice().reverse().map(x=>`<div class="item-row"><div class="info"><div class="title"><span class="badge ${x.rarity}">${x.rarity}</span> ${x.icon}${x.name}</div><div class="desc">${window.ATTRS[x.attr].icon}${window.ATTRS[x.attr].name}屬性 · ${window.STAT_LABELS[x.stat]} +${x.val}（同屬 +${Math.round(x.val*1.5)}）· ${x.equippedBy!==null?'裝備中：'+window.UNITS[x.equippedBy].name:'未裝備'}</div></div><button class="btn xs ghost" data-disaux="${x.id}" ${x.equippedBy!==null?'disabled':''}>分解 (+2000金)</button></div>`).join('')}</div></div>`;
+      body.querySelectorAll('[data-disaux]').forEach(b=>{b.onclick=()=>{const i=S.auxParts.findIndex(x=>x.id===b.dataset.disaux);if(i<0)return;S.auxParts.splice(i,1);S.gold+=2000;saveState();renderHud();renderForgePage();};});
     } else if (forgeTab === 'shop') {
-      const curLabel = { dia: '💎鑽石', medal: '🏅勳章', gold: '💰金幣' };
+      const curLabel = { dia: '💎鑽石', medal: '🏅勳章', gold: '💰金幣' }; const wk=(()=>{const d=new Date();const day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return d.toISOString().slice(0,10);})(); if(S.lubeWeek!==wk){S.lubeWeek=wk;S.lubeBought={};}
       body.innerHTML = `
         <div class="panel">
           <div class="panel-head">
@@ -1846,9 +1886,12 @@
                 </button>
               </div>
             `).join('')}
+            <div class="item-row"><div class="info"><div class="title">✨ 星塵兌換（持有 ${S.items.stardust||0} 星塵）</div><div class="desc">重覆 R/SR/SSR 碎片可轉星塵（R+5／SR+15／SSR+45）。潤滑油每支 +1 屬性點，額外上限 R+120／SR+100／SSR+80，可追近 UR 但唔超越 LR；每週一重置兌換上限。</div></div></div>
+            ${window.LUBE_SHOP.map(it=>{const bought=(S.lubeBought||{})[it.id]||0;return `<div class="item-row"><div class="info"><div class="title">🧴 ${it.name}（持有 ${S.items['lube'+it.rarity]||0}）</div><div class="desc">${it.cost} 星塵／支 · 本週已換 ${bought}/${it.weeklyCap}</div></div><button class="btn sm blue" data-lube-buy="${it.id}" ${bought>=it.weeklyCap||(S.items.stardust||0)<it.cost?'disabled':''}>兌換</button></div>`;}).join('')}
           </div>
         </div>
       `;
+      body.querySelectorAll('[data-lube-buy]').forEach(b=>{b.onclick=()=>{const it=window.LUBE_SHOP.find(x=>x.id===b.dataset.lubeBuy);const bought=(S.lubeBought||{})[it.id]||0;if(bought>=it.weeklyCap||(S.items.stardust||0)<it.cost)return;S.items.stardust-=it.cost;S.items['lube'+it.rarity]=(S.items['lube'+it.rarity]||0)+1;S.lubeBought[it.id]=bought+1;window.SFX.buff();toast(`🧴 兌換 ${it.name} 成功`);saveState();renderHud();renderForgePage();};});
       body.querySelectorAll('[data-buy]').forEach(b => {
         b.onclick = () => {
           const it = window.SHOP_ITEMS.find(x => x.id === b.dataset.buy);
@@ -1956,7 +1999,7 @@
           <div class="unit-card ${u.rarity}">
             <div style="display:flex;justify-content:space-between">
               <span class="badge ${u.rarity}" style="font-size:9px">${u.rarity}</span>
-              <span>${window.ATTRS[u.attr].icon}</span>
+              <span>${window.Growth.unitAttrs(u.id,S).map(a=>window.ATTRS[a].icon).join('')}</span>
             </div>
             <img src="${u.thumb}" alt="${u.name}">
             <div class="u-name">${u.name}</div>
@@ -2016,7 +2059,7 @@
           ` : ''}
 
           <div class="panel">
-            <div class="panel-head"><h3>🚀 常駐全機體精選轉蛋（含 50 抽保底）</h3><span class="tiny">全 180 台機體</span></div>
+            <div class="panel-head"><h3>🚀 常駐全機體精選轉蛋（含 50 抽保底）</h3><span class="tiny">全 ${window.UNITS.length} 台機體</span></div>
             <div class="btn-row">
               <button class="btn" id="gPull1">單抽（100 鑽）</button>
               <button class="btn blue" id="gPull10">10 連抽（900 鑽 · 保底 SR+）</button>
@@ -2249,8 +2292,8 @@
 
     const list = window.UNITS.filter(u => {
       if (sVal && u.cat !== sVal) return false;
-      if (aVal && u.attr !== aVal) return false;
-      if (rVal && u.rarity !== rVal) return false;
+      if (aVal && !window.Growth.unitAttrs(u.id,S).includes(aVal)) return false;
+      if (rVal && window.Growth.effectiveRarity(u.id,S) !== rVal && u.rarity!==rVal) return false;
       if (q && !(u.name.toLowerCase().includes(q) || u.code.toLowerCase().includes(q) || u.gifName.toLowerCase().includes(q) || u.series.toLowerCase().includes(q))) return false;
       return true;
     });
@@ -2259,10 +2302,10 @@
     grid.innerHTML = list.map(u => {
       const own = !!S.owned[u.id];
       return `
-        <div class="unit-card ${u.rarity} ${own ? '' : 'unowned'}" data-dex="${u.id}">
+        <div class="unit-card ${window.Growth.effectiveRarity(u.id,S)} ${own ? '' : 'unowned'}" data-dex="${u.id}">
           <div style="display:flex;justify-content:space-between;align-items:center">
-            <span class="badge ${u.rarity}" style="font-size:9px;padding:1px 4px">${u.rarity}</span>
-            <span>${window.ATTRS[u.attr].icon}</span>
+            <span class="badge ${window.Growth.effectiveRarity(u.id,S)}" style="font-size:9px;padding:1px 4px">${window.Growth.effectiveRarity(u.id,S)}</span>
+            <span>${window.Growth.unitAttrs(u.id,S).map(a=>window.ATTRS[a].icon).join('')}</span>
           </div>
           <img src="${u.thumb}" loading="lazy" alt="${u.name}">
           <div class="u-name">${u.name}</div>
@@ -2285,8 +2328,8 @@
         <img src="${u.gif}" alt="${u.name}">
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px">
-        <span class="badge ${u.rarity}">${u.rarity}</span>
-        ${attrChipHtml(u.attr)}
+        <span class="badge ${window.Growth.effectiveRarity(uid,S)}">${window.Growth.effectiveRarity(uid,S)}</span>
+        ${window.Growth.unitAttrs(uid,S).map(a=>attrChipHtml(a)).join('')}
         <span class="badge">${window.ROLES[u.role].icon}${window.ROLES[u.role].name}</span>
         <span class="badge">${u.series}</span>
         <span class="badge">${u.w}×${u.h} · ${u.frames} 幀 HD GIF</span>
@@ -2301,7 +2344,7 @@
         <div class="stat-cell"><div class="k">持有狀態</div><div class="v">${own ? '✅已擁有' : '未擁有'}</div></div>
       </div>
       <div class="list-stack" style="margin:8px 0">
-        <div class="item-row"><div class="info"><div class="title">👑 隊長技能：${u.leaderText}</div></div></div>
+        <div class="item-row"><div class="info"><div class="title">👑 隊長技能：${(own&&S.owned[uid].lr&&u.lrLeaderText)?u.lrLeaderText:u.leaderText}</div></div></div>
         <div class="item-row"><div class="info"><div class="title">⚔️ 主武裝：${u.s1}</div></div></div>
         <div class="item-row"><div class="info"><div class="title">💥 必殺技：${u.s2}（可同屬性支援繼承）</div><div class="desc">${s2Cfg.desc}</div></div></div>
         <div class="item-row"><div class="info"><div class="title">🌟 進化被動：${u.evoSkill}</div><div class="desc">進化後全基礎能力 +28%、有利屬性會心率 +30%</div></div></div>
@@ -2507,6 +2550,7 @@
       toast(`🚀 【${window.UNITS[selUnitId].name}】已編入巡邏小隊第 ${selPatrolSlot + 1} 格！`);
       saveState(); renderUnitsPage(); renderHud();
     };
+    const deployAbyss=$('btnDeployAbyss'); if(deployAbyss)deployAbyss.onclick=()=>{ if(!S.abyssSquad)S.abyssSquad=[null,null,null,null,null]; S.abyssSquad[selAbyssSlot]=selUnitId; window.SFX.buff(); toast(`🌌 【${window.UNITS[selUnitId].name}】已編入深淵B隊第 ${selAbyssSlot+1} 格`); saveState(); };
     $('btnDeployRaid').onclick = () => {
       const existing = S.raidSquad.indexOf(selUnitId);
       if (existing >= 0) S.raidSquad[existing] = null;

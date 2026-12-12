@@ -15,7 +15,7 @@ window.ROLES = {
   support:  { name: '支援型', icon: '📡', recPlus: { hp: 40, spd: 39, def: 20, atk: 0 } },
 };
 
-window.RARITY_ORDER = { R: 1, SR: 2, SSR: 3, UR: 4 };
+window.RARITY_ORDER = { R: 1, SR: 2, SSR: 3, UR: 4, LR: 5 };
 
 window.SKILL_TYPES = {
   aoe:        { name: '全體強襲', target: 'all_enemy', mult: 1.45, cd: 3, desc: '對敵方全體造成 145% 屬性傷害' },
@@ -66,6 +66,62 @@ window.WORLDS = [
       { id: 'b6', name: '裏6區・究極原創MA聖域',cats: ['yu', 'turna'],  bg: 'assets/img/bg_cyber_rift.webp',     bossId: 139, minions: [140, 143],recPower: 600000, matDrop: 'UR', goldBase: 11000,killsReq: 20 },
     ]
   }
+  ,{
+    id: 'abyss_front', name: '第三世界・深淵表層戰線', scale: 4.2,
+    areas: [
+      { id:'w3a1',name:'深1區・重炮要塞',cats:['w','seed'],bg:'assets/img/bg_space_fortress.webp',bossId:180,minions:[108,113],recPower:720000,matDrop:'UR',goldBase:15000,killsReq:15},
+      { id:'w3a2',name:'深2區・雙頭龍巢穴',cats:['w','g'],bg:'assets/img/bg_lava_colony.webp',bossId:187,minions:[186,66],recPower:850000,matDrop:'UR',goldBase:19000,killsReq:15},
+      { id:'w3a3',name:'深3區・地獄死神迴廊',cats:['w','z'],bg:'assets/img/bg_trial_tower.webp',bossId:184,minions:[177,163],recPower:1000000,matDrop:'UR',goldBase:24000,killsReq:18},
+      { id:'w3a4',name:'深4區・托魯基斯決鬥場',cats:['w','0083'],bg:'assets/img/bg_lunar_base.webp',bossId:185,minions:[114,49],recPower:1180000,matDrop:'UR',goldBase:30000,killsReq:18},
+      { id:'w3a5',name:'深5區・九頭蛇實驗場',cats:['w','yu'],bg:'assets/img/bg_cyber_rift.webp',bossId:182,minions:[139,140],recPower:1380000,matDrop:'UR',goldBase:38000,killsReq:20},
+      { id:'w3a6',name:'深6區・零式羽毛聖域',cats:['w','ot'],bg:'assets/img/bg_space_fortress.webp',bossId:183,minions:[175,176],recPower:1620000,matDrop:'UR',goldBase:48000,killsReq:20},
+    ]
+  },
+  {
+    id:'mirror',name:'第四世界・鏡像宇宙戰線',scale:6.0,
+    areas:[
+      {id:'w4a1',name:'鏡1區・逆轉殖民地',cats:['0079','08team'],bg:'assets/img/bg_lava_colony.webp',bossId:72,minions:[20,24],recPower:1780000,matDrop:'UR',goldBase:60000,killsReq:18},
+      {id:'w4a2',name:'鏡2區・星塵鏡像',cats:['0080','0083','blue'],bg:'assets/img/bg_space_fortress.webp',bossId:63,minions:[39,45],recPower:1980000,matDrop:'UR',goldBase:75000,killsReq:18},
+      {id:'w4a3',name:'鏡3區・格里普斯深層',cats:['z','zz'],bg:'assets/img/bg_lunar_base.webp',bossId:166,minions:[149,163],recPower:2200000,matDrop:'UR',goldBase:92000,killsReq:20},
+      {id:'w4a4',name:'鏡4區・阿克西斯重力井',cats:['xia','yu'],bg:'assets/img/bg_cyber_rift.webp',bossId:128,minions:[122,124],recPower:2450000,matDrop:'UR',goldBase:115000,killsReq:20},
+      {id:'w4a5',name:'鏡5區・自由與命運交叉',cats:['seed','x'],bg:'assets/img/bg_space_fortress.webp',bossId:92,minions:[118,69],recPower:2720000,matDrop:'UR',goldBase:142000,killsReq:22},
+      {id:'w4a6',name:'鏡6區・黑歷史鏡殿',cats:['turna','ot'],bg:'assets/img/bg_trial_tower.webp',bossId:99,minions:[70,76],recPower:3020000,matDrop:'UR',goldBase:175000,killsReq:22},
+    ]
+  },
+  {
+    id:'starfall',name:'第五世界・星墜王座戰線',scale:8.5,
+    areas:[
+      {id:'w5a1',name:'星1區・墜星平原',cats:['g','w'],bg:'assets/img/bg_lava_colony.webp',bossId:181,minions:[180,110],recPower:3320000,matDrop:'UR',goldBase:215000,killsReq:20},
+      {id:'w5a2',name:'星2區・王座外環',cats:['seed','x'],bg:'assets/img/bg_space_fortress.webp',bossId:118,minions:[92,66],recPower:3650000,matDrop:'UR',goldBase:260000,killsReq:20},
+      {id:'w5a3',name:'星3區・月面王座',cats:['z','zz','xia'],bg:'assets/img/bg_lunar_base.webp',bossId:123,minions:[149,166],recPower:4020000,matDrop:'UR',goldBase:315000,killsReq:22},
+      {id:'w5a4',name:'星4區・虹光王座',cats:['ot','yu'],bg:'assets/img/bg_cyber_rift.webp',bossId:76,minions:[75,139],recPower:4420000,matDrop:'UR',goldBase:380000,killsReq:22},
+      {id:'w5a5',name:'星5區・原型王座',cats:['w'],bg:'assets/img/bg_trial_tower.webp',bossId:176,minions:[183,184],recPower:4860000,matDrop:'UR',goldBase:460000,killsReq:25},
+      {id:'w5a6',name:'星6區・零式王座',cats:['w','turna'],bg:'assets/img/bg_space_fortress.webp',bossId:175,minions:[99,187],recPower:5350000,matDrop:'UR',goldBase:560000,killsReq:25},
+    ]
+  },
+  {
+    id:'void',name:'第六世界・虛空裂界戰線',scale:12,
+    areas:[
+      {id:'w6a1',name:'虛1區・裂界入口',cats:['yu','ot'],bg:'assets/img/bg_cyber_rift.webp',bossId:139,minions:[140,143],recPower:5880000,matDrop:'UR',goldBase:680000,killsReq:22},
+      {id:'w6a2',name:'虛2區・無光宙域',cats:['z','zz'],bg:'assets/img/bg_lunar_base.webp',bossId:163,minions:[159,166],recPower:6460000,matDrop:'UR',goldBase:820000,killsReq:22},
+      {id:'w6a3',name:'虛3區・深紅虛空',cats:['xia','0083'],bg:'assets/img/bg_lava_colony.webp',bossId:124,minions:[49,63],recPower:7100000,matDrop:'UR',goldBase:990000,killsReq:25},
+      {id:'w6a4',name:'虛4區・蒼藍虛空',cats:['seed','blue'],bg:'assets/img/bg_space_fortress.webp',bossId:144,minions:[92,63],recPower:7800000,matDrop:'UR',goldBase:1200000,killsReq:25},
+      {id:'w6a5',name:'虛5區・翠風虛空',cats:['w','g'],bg:'assets/img/bg_trial_tower.webp',bossId:178,minions:[183,185],recPower:8580000,matDrop:'UR',goldBase:1450000,killsReq:28},
+      {id:'w6a6',name:'虛6區・虛空核心',cats:['turna','ot','w'],bg:'assets/img/bg_cyber_rift.webp',bossId:99,minions:[176,183],recPower:9440000,matDrop:'UR',goldBase:1750000,killsReq:28},
+    ]
+  },
+  {
+    id:'genesis',name:'第七世界・創世終焉戰線',scale:17,
+    areas:[
+      {id:'w7a1',name:'創1區・創世門扉',cats:['0079','seed'],bg:'assets/img/bg_space_fortress.webp',bossId:22,minions:[17,92],recPower:10380000,matDrop:'UR',goldBase:2100000,killsReq:25},
+      {id:'w7a2',name:'創2區・終焉熔爐',cats:['g','w'],bg:'assets/img/bg_lava_colony.webp',bossId:110,minions:[180,181],recPower:11420000,matDrop:'UR',goldBase:2550000,killsReq:25},
+      {id:'w7a3',name:'創3區・創世月面',cats:['z','xia'],bg:'assets/img/bg_lunar_base.webp',bossId:128,minions:[122,149],recPower:12560000,matDrop:'UR',goldBase:3100000,killsReq:28},
+      {id:'w7a4',name:'創4區・雙龍創世',cats:['w'],bg:'assets/img/bg_trial_tower.webp',bossId:179,minions:[186,187],recPower:13820000,matDrop:'UR',goldBase:3750000,killsReq:28},
+      {id:'w7a5',name:'創5區・三零式試煉',cats:['w','ot'],bg:'assets/img/bg_cyber_rift.webp',bossId:183,minions:[175,176],recPower:15200000,matDrop:'UR',goldBase:4550000,killsReq:30},
+      {id:'w7a6',name:'創6區・創世終焉王座',cats:['turna','ot','yu'],bg:'assets/img/bg_space_fortress.webp',bossId:139,minions:[99,128],recPower:16720000,matDrop:'UR',goldBase:5500000,killsReq:30},
+    ]
+  }
+
 ];
 
 // Special Dungeons (素材王工廠 / 異界覺醒宙域 / 魔王石版殿堂)
@@ -109,6 +165,18 @@ window.SPECIAL_DUNGEONS = [
       { lv: 4, name: '格羅姆林·福希爾 降臨',bossId: 139, minions: [140, 143],power: 210000, tabletRarity: 'UR',  rewards: { potCore: 5, gold: 40000 } },
     ]
   }
+  ,{
+    id:'equip_extreme',name:'裝備極難關・屬性輔助零件工廠',desc:'極難挑戰！掉落只可裝備於 UR／LR 機體的「屬性輔助零件」，同屬性裝備時效果 ×1.5。',bg:'assets/img/bg_cyber_rift.webp',stamina:20,
+    tiers:[
+      {lv:1,name:'極難・紅蓮零件爐',bossId:180,minions:[110,176],power:760000,auxAttr:'fire',auxRarity:'SR',rewards:{gold:120000,matUR:2}},
+      {lv:2,name:'極難・蒼流零件爐',bossId:187,minions:[179,92],power:980000,auxAttr:'water',auxRarity:'SR',rewards:{gold:180000,matUR:3}},
+      {lv:3,name:'極難・翠風零件爐',bossId:183,minions:[178,185],power:1280000,auxAttr:'wind',auxRarity:'UR',rewards:{gold:260000,matUR:4}},
+      {lv:4,name:'極難・聖光零件爐',bossId:175,minions:[122,128],power:1680000,auxAttr:'light',auxRarity:'UR',rewards:{gold:380000,matUR:5}},
+      {lv:5,name:'極難・深淵零件爐',bossId:184,minions:[177,123],power:2200000,auxAttr:'dark',auxRarity:'LR',rewards:{gold:560000,matUR:7,engraveStone:2}},
+      {lv:6,name:'極難・創世零件核心',bossId:139,minions:[99,183],power:2900000,auxAttr:'random',auxRarity:'LR',rewards:{gold:850000,matUR:10,engraveStone:3}},
+    ]
+  }
+
 ];
 
 // Equipment Types (6 types matching Mamodan's 劍/斧/弓/靴/兜/盾 -> Gundam Weapons & Armor)
@@ -150,6 +218,12 @@ window.RAID_BOSSES = [
   { id: 'raid_psycho',  name: '重高達・新香港襲擊',       unitId: 159, hp: 120000, atk: 780,  rewardGold: 11000, rewardDia: 130, rewardMat: 'matSR', matQty: 5 },
   { id: 'raid_nz',      name: '露維·捷露・星塵最終決戰',  unitId: 39,  hp: 280000, atk: 1250, rewardGold: 24000, rewardDia: 200, rewardMat: 'matUR', matQty: 2 },
   { id: 'raid_gromlin', name: '格羅姆林·福希爾・異界降臨',unitId: 139, hp: 650000, atk: 2100, rewardGold: 55000, rewardDia: 320, rewardMat: 'matUR', matQty: 4 },
+  { id:'raid_heavyarms',name:'重炮手改EW・全彈發射要塞',unitId:180,hp:950000,atk:2600,rewardGold:110000,rewardDia:420,rewardMat:'matUR',matQty:5},
+  {id:'raid_hell',name:'地獄死神・深淵收割',unitId:184,hp:1500000,atk:3400,rewardGold:190000,rewardDia:560,rewardMat:'matUR',matQty:7},
+  {id:'raid_zeroew',name:'飛翼零式EW・羽毛終焉',unitId:183,hp:2300000,atk:4400,rewardGold:320000,rewardDia:760,rewardMat:'matUR',matQty:10},
+  {id:'raid_proto',name:'原型零式・零式系統暴走',unitId:176,hp:3400000,atk:5600,rewardGold:520000,rewardDia:1000,rewardMat:'matUR',matQty:14},
+  {id:'raid_turna',name:'TurnA・月光蝶終焉',unitId:99,hp:4900000,atk:7000,rewardGold:820000,rewardDia:1350,rewardMat:'matUR',matQty:18},
+  {id:'raid_genesis',name:'格羅姆林福希爾・創世核心',unitId:139,hp:7000000,atk:8800,rewardGold:1300000,rewardDia:1800,rewardMat:'matUR',matQty:25},
 ];
 
 window.RAID_ALLIES = [
@@ -167,6 +241,9 @@ window.ARENA_LEAGUES = [
   { name: '白金指揮', minPts: 1600, medalWin: 95,  diaDaily: 280, color: '#38bdf8' },
   { name: '新人類大師',minPts: 2800, medalWin: 140, diaDaily: 420, color: '#f43f5e' },
   { name: '宇宙傳說', minPts: 4500, medalWin: 200, diaDaily: 600, color: '#f59e0b' },
+  { name:'深淵王者',minPts:7000,medalWin:300,diaDaily:900,color:'#a855f7'},
+  { name:'創世霸主',minPts:11000,medalWin:450,diaDaily:1300,color:'#ef4444'},
+  { name:'終焉傳說',minPts:17000,medalWin:700,diaDaily:2000,color:'#ffd859'},
 ];
 
 // Shop Items
@@ -215,3 +292,40 @@ window.LOGIN_REWARDS = [
   { day: 13, label: '50,000 金幣',     give: { gold: 50000 } },
   { day: 14, label: 'UR 確定轉蛋券 ×1',give: { urTicket: 1, dia: 1000 } },
 ];
+
+
+window.ARENA_DIFFS=[
+ {id:'normal',name:'標準',mult:1,pts:1,medal:1,desc:'同級對手'},
+ {id:'hard',name:'上級',mult:1.45,pts:1.6,medal:1.7,desc:'戰力 +45%'},
+ {id:'extreme',name:'極限',mult:2.1,pts:2.6,medal:2.8,desc:'戰力 +110%'},
+ {id:'abyss',name:'深淵',mult:3.2,pts:4.2,medal:4.8,desc:'戰力 +220%，高額勳章'},
+];
+window.LR_UNITS={
+ 176:{attrs:['fire','light'],name:'原型零式 LR'},
+ 110:{attrs:['fire','dark'],name:'艾比安 LR'},
+ 175:{attrs:['light','wind'],name:'飛翼零式TV LR'},
+ 177:{attrs:['dark','wind'],name:'死神TV LR'},
+ 178:{attrs:['wind','water'],name:'沙漠改EW LR'},
+ 179:{attrs:['water','fire'],name:'雙頭龍EW LR'},
+ 122:{attrs:['light','water'],name:'ν高達 LR'},
+ 124:{attrs:['fire','dark'],name:'沙薩比 LR'},
+ 92:{attrs:['water','light'],name:'自由高達 LR'},
+ 99:{attrs:['light','dark'],name:'TurnA月光蝶 LR'},
+};
+window.AUX_PART_TEMPLATES=[
+ {id:'aux_atk',name:'攻擊增幅零件',icon:'🔺',stat:'atkPct',base:7},
+ {id:'aux_hp',name:'裝甲生命零件',icon:'🟢',stat:'hpPct',base:9},
+ {id:'aux_def',name:'力場防禦零件',icon:'🔷',stat:'defPct',base:9},
+ {id:'aux_spd',name:'推進速度零件',icon:'💨',stat:'spd',base:10},
+ {id:'aux_crit',name:'會心校準零件',icon:'🎯',stat:'crit',base:5},
+ {id:'aux_cdmg',name:'破壞爆傷零件',icon:'💥',stat:'cdmg',base:13},
+];
+window.ABYSS_ATTRS=['fire','water','wind','light','dark'];
+window.STARDUST_RATES={R:5,SR:15,SSR:45};
+window.LUBE_CAPS={R:120,SR:100,SSR:80};
+window.LUBE_SHOP=[
+ {id:'lube_R',rarity:'R',name:'R屬性點潤滑油',cost:10,weeklyCap:20},
+ {id:'lube_SR',rarity:'SR',name:'SR屬性點潤滑油',cost:25,weeklyCap:12},
+ {id:'lube_SSR',rarity:'SSR',name:'SSR屬性點潤滑油',cost:60,weeklyCap:6},
+];
+window.LR_FRAGMENT_COST=3;

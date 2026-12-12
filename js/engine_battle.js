@@ -40,11 +40,13 @@ window.SFX = (function () {
 
 // Elemental advantage helper
 window.getAttrMult = function (atkAttr, defAttr) {
-  const a = window.ATTRS[atkAttr];
-  if (!a) return 1.0;
-  if (a.beats === defAttr) return 1.35;
-  if (a.weak === defAttr && atkAttr !== defAttr) return 0.75;
-  return 1.0;
+  const atkAttrs = Array.isArray(atkAttr) ? atkAttr : [atkAttr];
+  const defAttrs = Array.isArray(defAttr) ? defAttr : [defAttr];
+  let best = 0.75;
+  atkAttrs.forEach(aa=>{ const a=window.ATTRS[aa]; if(!a)return;
+    defAttrs.forEach(da=>{ let m=1.0; if(a.beats===da)m=1.35; else if(a.weak===da&&aa!==da)m=0.75; if(m>best)best=m; });
+  });
+  return best;
 };
 
 // Authentic Turn-Based ATB Command Battle Engine (used for Stage Bosses, Special Dungeons, Trial Tower, Arena 1v1/3v3/5v5)
@@ -54,18 +56,34 @@ window.CommandBattle = (function () {
   let onUpdateCb = null;
   let onFinishCb = null;
 
-  function applyLeaderSkill(team, leaderUnit) {
-    if (!leaderUnit || !leaderUnit.leader) return;
-    const L = leaderUnit.leader;
-    team.forEach(c => {
-      if (!L.all && c.attr !== L.attr) return;
-      const pct = L.pct / 100;
-      if (L.stat === 'atk') c.atk = Math.round(c.atk * (1 + pct));
-      else if (L.stat === 'hpdef') { c.maxHp = Math.round(c.maxHp * (1 + pct)); c.hp = c.maxHp; c.def = Math.round(c.def * (1 + pct)); }
-      else if (L.stat === 'spd') c.spd = Math.round(c.spd * (1 + pct));
-      else if (L.stat === 'cdmg') c.cdmg += L.pct;
-      else if (L.stat === 'atkcrit') { c.atk = Math.round(c.atk * (1 + pct)); c.crit = Math.min(98, c.crit + Math.round(L.pct * 0.6)); }
+  function applyLeaderEffects(team,effects){
+    (effects||[]).forEach(L=>{
+      team.forEach(c=>{
+        const attrs=c.attrs||[c.attr];
+        if(!L.all && !(L.attrs||[L.attr]).some(a=>attrs.includes(a)))return;
+        const pct=L.pct/100;
+        if(L.stat==='atk')c.atk=Math.round(c.atk*(1+pct));
+        else if(L.stat==='hp'){c.maxHp=Math.round(c.maxHp*(1+pct));c.hp=c.maxHp;}
+        else if(L.stat==='def')c.def=Math.round(c.def*(1+pct));
+        else if(L.stat==='hpdef'){c.maxHp=Math.round(c.maxHp*(1+pct));c.hp=c.maxHp;c.def=Math.round(c.def*(1+pct));}
+        else if(L.stat==='spd')c.spd=Math.round(c.spd*(1+pct));
+        else if(L.stat==='cdmg')c.cdmg+=L.pct;
+        else if(L.stat==='crit')c.crit=Math.min(98,c.crit+L.pct);
+        else if(L.stat==='atkcrit'){c.atk=Math.round(c.atk*(1+pct));c.crit=Math.min(98,c.crit+Math.round(L.pct*0.6));}
+      });
     });
+  }
+  function leaderEffectsFor(unitId,S){
+    const u=window.UNITS[unitId]; if(!u)return[];
+    const o=S&&S.owned?S.owned[unitId]:null;
+    if(o&&o.lr&&u.lrLeaderEffects)return u.lrLeaderEffects;
+    if(u.leaderEffects)return u.leaderEffects;
+    return u.leader?[u.leader]:[];
+  }
+  function leaderTextFor(unitId,S){
+    const u=window.UNITS[unitId]; if(!u)return'無';
+    const o=S&&S.owned?S.owned[unitId]:null;
+    return (o&&o.lr&&u.lrLeaderText)?u.lrLeaderText:u.leaderText;
   }
 
   function makeCombatantFromOwned(unitId, side, slotIdx, S) {
@@ -78,9 +96,9 @@ window.CommandBattle = (function () {
       slotIdx,
       name: u.name,
       code: u.code,
-      attr: u.attr,
+      attr: u.attr, attrs: st.attrs||[u.attr],
       role: u.role,
-      rarity: u.rarity,
+      rarity: st.rarity||u.rarity,
       gif: u.gif,
       thumb: u.thumb,
       maxHp: st.hp,
@@ -114,9 +132,9 @@ window.CommandBattle = (function () {
     const u = window.UNITS[unitId] || window.UNITS[0];
     // Scale stats smoothly from target power
     const scale = Math.max(0.7, powerTarget / (isBoss ? 1400 : 2800));
-    const maxHp = Math.round((isBoss ? 2200 : 880) * scale * (u.role === 'tank' ? 1.2 : 1.0));
-    const atk   = Math.round((isBoss ? 220 : 145) * Math.pow(scale, 0.86));
-    const def   = Math.round((isBoss ? 105 : 75)  * Math.pow(scale, 0.82));
+    const maxHp = Math.round((isBoss ? 5200 : 2100) * Math.pow(scale,0.45) * (u.role === 'tank' ? 1.2 : 1.0));
+    const atk   = Math.round((isBoss ? 220 : 145) * Math.pow(scale, 0.42));
+    const def   = Math.round((isBoss ? 105 : 75)  * Math.pow(scale, 0.22));
     const spd   = Math.round(u.spd * (isBoss ? 1.04 : 0.94));
     return {
       uid: `enemy_${slotIdx}_${unitId}`,
@@ -125,7 +143,7 @@ window.CommandBattle = (function () {
       slotIdx,
       name: customName || (isBoss ? `【BOSS】${u.name}` : u.name),
       code: u.code,
-      attr: u.attr,
+      attr: u.attr, attrs:[u.attr],
       role: u.role,
       rarity: isBoss ? 'UR' : u.rarity,
       gif: u.gif,
@@ -165,8 +183,9 @@ window.CommandBattle = (function () {
     if (squadIds.length === 0) return false;
 
     const allies = squadIds.map((id, i) => makeCombatantFromOwned(id, 'ally', i, S));
-    const leaderUnit = window.UNITS[squadIds[0]];
-    applyLeaderSkill(allies, leaderUnit);
+    const leaderIds = cfg.leaderIds && cfg.leaderIds.length ? cfg.leaderIds : [squadIds[0]];
+    leaderIds.forEach(lid=>applyLeaderEffects(allies,leaderEffectsFor(lid,S)));
+    const leaderUnit = window.UNITS[leaderIds[0]];
 
     const enemies = cfg.enemies.map((e, i) =>
       makeEnemyCombatant(e.unitId, e.power, e.isBoss, i, e.name)
@@ -180,7 +199,7 @@ window.CommandBattle = (function () {
       meta: cfg.meta || {},
       allies,
       enemies,
-      leaderText: leaderUnit ? `${leaderUnit.name}：${leaderUnit.leaderText}` : '無',
+      leaderText: leaderIds.map(lid=>`${window.UNITS[lid].name}：${leaderTextFor(lid,S)}`).join(' ＋ '),
       selectedEnemyUid: enemies[0].uid,
       activeUid: null,
       awaitingCommand: false,
@@ -189,7 +208,7 @@ window.CommandBattle = (function () {
       turnCount: 0,
       finished: false,
       won: false,
-      logs: [`⚔️ 戰鬥開始！${cfg.title}`, leaderUnit ? `👑 隊長技能發動：${leaderUnit.leaderText}` : ''].filter(Boolean),
+      logs: [`⚔️ 戰鬥開始！${cfg.title}`, `👑 隊長技能發動：${leaderIds.map(lid=>leaderTextFor(lid,S)).join(' ＋ ')}`],
       lastAction: null, // { actor, skillName, gif, text, effects: [{uid, text, kind}] }
     };
 
@@ -363,7 +382,7 @@ window.CommandBattle = (function () {
     let effDef = target.def * (target.buffs.defUp > 0 ? 1.35 : 1.0) * (target.debuffs.defDown > 0 ? 0.70 : 1.0);
     if (extra && extra.pierce) effDef *= (1 - extra.pierce);
 
-    const attrMult = window.getAttrMult(actor.attr, target.attr);
+    const attrMult = window.getAttrMult(actor.attrs||actor.attr, target.attrs||target.attr);
     const lvMult = 1 + ((skillLv || 1) - 1) * 0.12;
     // Mamodan Evolution passive: +30% Crit Rate against advantaged attribute!
     let critRate = actor.crit + ((extra && extra.critBonus) || 0) + (actor.evo && attrMult > 1 ? 30 : 0);

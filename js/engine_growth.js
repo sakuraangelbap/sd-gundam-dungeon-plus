@@ -14,6 +14,7 @@ window.Growth = (function () {
       weaponId: null,  // 裝備ID (weapon slot)
       armorId: null,   // 裝備ID (armor slot)
       tablets: [null, null, null], // 石版 3格
+      auxId: null, lr:false, lrDupes:0, lub:{hp:0,atk:0,def:0,spd:0},
     };
   }
 
@@ -23,11 +24,11 @@ window.Growth = (function () {
   }
 
   function getPlusCap(o) {
-    return 99 + ((o && o.pot) ? o.pot * 10 : 0);
+    return 99 + ((o && o.pot) ? o.pot * 10 : 0) + ((o && o.lr) ? 20 : 0);
   }
 
   function getMaxLv(o) {
-    return (o && o.evo) ? 70 : 50;
+    return (o && o.lr) ? 80 : (o && o.evo) ? 70 : 50;
   }
 
   function lvUpCost(lv) {
@@ -54,6 +55,25 @@ window.Growth = (function () {
     return res;
   }
 
+  function unitAttrs(unitId,S){
+    const u=window.UNITS[unitId]; if(!u) return [];
+    const o=S&&S.owned?S.owned[unitId]:null;
+    if(o&&o.lr&&window.LR_UNITS&&window.LR_UNITS[unitId]) return [...window.LR_UNITS[unitId].attrs];
+    return [u.attr];
+  }
+  function effectiveRarity(unitId,S){
+    const u=window.UNITS[unitId]; const o=S&&S.owned?S.owned[unitId]:null;
+    return (o&&o.lr)?'LR':(u?u.rarity:'R');
+  }
+  function createAuxPart(attr,rarity,S){
+    const attrs=['fire','water','wind','light','dark'];
+    const a=attrs.includes(attr)?attr:attrs[Math.floor(Math.random()*attrs.length)];
+    const tpl=window.AUX_PART_TEMPLATES[Math.floor(Math.random()*window.AUX_PART_TEMPLATES.length)];
+    const mult={SR:1,UR:1.45,LR:1.9}[rarity]||1;
+    const part={id:'aux_'+Date.now().toString(36)+'_'+Math.random().toString(36).slice(2,6),name:`${rarity}・${window.ATTRS[a].name}屬${tpl.name}`,icon:tpl.icon,attr:a,rarity,stat:tpl.stat,val:Math.max(1,Math.round(tpl.base*mult*(0.9+Math.random()*0.25))),equippedBy:null};
+    if(!Array.isArray(S.auxParts))S.auxParts=[];
+    S.auxParts.push(part); return part;
+  }
   // Compute full effective stats for a unit
   function calcUnitStats(unitId, S, isSupportRecursion = false) {
     const u = window.UNITS[unitId];
@@ -64,30 +84,32 @@ window.Growth = (function () {
     const evoMult = o.evo ? 1.28 : 1.0;
     const potMult = 1 + (o.pot || 0) * 0.06;
     const awkMult = 1 + (o.awaken || 0) * 0.05;
+    const lrMult = o.lr ? 1.18 : 1.0;
     const dexCount = S && S.owned ? Object.keys(S.owned).length : 1;
     const dexMult = 1 + dexCount * 0.003; // 圖鑑收集全隊加成!
 
     // Base + level growth
-    let hp  = u.hp  * (1 + (lv - 1) * 0.068) * evoMult * potMult * awkMult * dexMult;
-    let atk = u.atk * (1 + (lv - 1) * 0.065) * evoMult * potMult * awkMult * dexMult;
-    let def = u.def * (1 + (lv - 1) * 0.060) * evoMult * potMult * awkMult * dexMult;
-    let spd = u.spd + (lv - 1) * 0.45 + (o.evo ? 8 : 0) + (o.awaken || 0) * 3;
-    let crit = u.crit + (o.evo ? 5 : 0);
-    let cdmg = 150 + (o.pot || 0) * 4;
+    let hp  = u.hp  * (1 + (lv - 1) * 0.068) * evoMult * potMult * awkMult * dexMult * lrMult;
+    let atk = u.atk * (1 + (lv - 1) * 0.065) * evoMult * potMult * awkMult * dexMult * lrMult;
+    let def = u.def * (1 + (lv - 1) * 0.060) * evoMult * potMult * awkMult * dexMult * lrMult;
+    let spd = u.spd + (lv - 1) * 0.45 + (o.evo ? 8 : 0) + (o.awaken || 0) * 3 + (o.lr ? 6 : 0);
+    let crit = u.crit + (o.evo ? 5 : 0) + (o.lr ? 3 : 0);
+    let cdmg = 150 + (o.pot || 0) * 4 + (o.lr ? 15 : 0);
 
     // Status +Points
     const p = o.plus || { hp: 0, atk: 0, def: 0, spd: 0 };
-    hp  += p.hp * 26;
-    atk += p.atk * 7;
-    def += p.def * 4.5;
-    spd += p.spd * 0.7;
+    const lub=o.lub||{hp:0,atk:0,def:0,spd:0};
+    hp  += p.hp*26 + (lub.hp||0)*52;
+    atk += p.atk*7 + (lub.atk||0)*14;
+    def += p.def*4.5 + (lub.def||0)*9;
+    spd += p.spd*0.7 + (lub.spd||0)*1.4;
 
     // Skill Support Inheritance (Mamodan signature: if Support unit is Evolved, inherit 50% of its +Points & 10% base stats!)
     let supportSkill = null;
     if (!isSupportRecursion && o.supportId !== null && o.supportId !== undefined && S && S.owned && S.owned[o.supportId]) {
       const su = window.UNITS[o.supportId];
       const so = S.owned[o.supportId];
-      if (su && so && su.attr === u.attr) {
+      if (su && so && unitAttrs(o.supportId,S).some(a=>unitAttrs(unitId,S).includes(a))) {
         supportSkill = {
           unitId: su.id,
           unitName: su.name,
@@ -135,6 +157,15 @@ window.Growth = (function () {
       else if (tb.stat === 'cdmg') cdmg += tb.val;
     });
 
+    // Attribute auxiliary part (UR/LR only; same-attr x1.5, capped by template values)
+    if(o.auxId && (u.rarity==='UR'||o.lr)){
+      const part=(S.auxParts||[]).find(x=>x.id===o.auxId);
+      if(part){
+        const v=part.val*(unitAttrs(unitId,S).includes(part.attr)?1.5:1);
+        if(part.stat==='hpPct')hpPct+=v; else if(part.stat==='atkPct')atkPct+=v; else if(part.stat==='defPct')defPct+=v;
+        else if(part.stat==='spd')spd+=v; else if(part.stat==='crit')crit+=v; else if(part.stat==='cdmg')cdmg+=v;
+      }
+    }
     // Awakening role passive static bonuses
     if ((o.awaken || 0) >= 1) {
       if (u.role === 'attacker') cdmg += 25;
@@ -156,7 +187,7 @@ window.Growth = (function () {
       plusTotal: getPlusTotal(o), plusCap: getPlusCap(o),
       evo: !!o.evo, pot: o.pot || 0, awaken: o.awaken || 0,
       skillLv: o.skillLv || 1,
-      supportSkill,
+      supportSkill, lubTotal:Object.values(o.lub||{}).reduce((a,b)=>a+(b||0),0), lr:!!o.lr, attrs:unitAttrs(unitId,S), rarity:effectiveRarity(unitId,S),
     };
   }
 
@@ -246,6 +277,6 @@ window.Growth = (function () {
     calcUnitStats,
     calcSquadPower,
     craftEquipment,
-    createTablet,
+    createTablet, unitAttrs, effectiveRarity, createAuxPart,
   };
 })();
