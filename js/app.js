@@ -2231,7 +2231,9 @@
   function renderDexPage() {
     const sf = $('dexSeriesFilter');
     if (sf.options.length <= 1) {
-      Object.entries(window.SERIES_MAP).forEach(([k, v]) => {
+      const seriesMap = window.SERIES_MAP || {};
+      if (!Object.keys(seriesMap).length) window.UNITS.forEach(u => { if (!seriesMap[u.cat]) seriesMap[u.cat] = u.series; });
+      Object.entries(seriesMap).forEach(([k, v]) => {
         const o = document.createElement('option');
         o.value = k; o.textContent = v;
         sf.appendChild(o);
