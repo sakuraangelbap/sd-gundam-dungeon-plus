@@ -3,8 +3,8 @@
 // capped runtime cache. The previous worker cached every GIF forever
 // (175 GIFs ≈ 104MB), which can trigger iOS storage pressure, tab freezes
 // and website-data eviction that also endangers the localStorage save.
-const CACHE_NAME = 'sd-gundam-dungeon-plus-v5-core';
-const RUNTIME_CACHE = 'sd-gundam-dungeon-plus-v5-runtime';
+const CACHE_NAME = 'sd-gundam-dungeon-plus-v6-core';
+const RUNTIME_CACHE = 'sd-gundam-dungeon-plus-v6-runtime';
 const MAX_GIF_CACHE_ENTRIES = 24;
 const MAX_RUNTIME_CACHE_ENTRIES = 96;
 const CORE_ASSETS = [

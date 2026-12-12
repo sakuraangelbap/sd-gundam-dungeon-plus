@@ -442,7 +442,7 @@
     $('hudMedal').textContent = fmt(S.medal);
     const pow = window.Growth.calcSquadPower(S.squad, S);
     const ownedN = Object.keys(S.owned).length;
-    $('hudPowerSub').textContent = `小隊戰力 ${fmt(pow)} · 圖鑑 ${ownedN}/175`;
+    $('hudPowerSub').textContent = `小隊戰力 ${fmt(pow)} · 圖鑑 ${ownedN}/176`;
     $('stKills').textContent = fmt(S.stats.kills);
     $('stSquadPow').textContent = fmt(pow);
     if ($('squadPowInline')) $('squadPowInline').textContent = `戰力 ${fmt(pow)}`;
@@ -2016,7 +2016,7 @@
           ` : ''}
 
           <div class="panel">
-            <div class="panel-head"><h3>🚀 常駐全機體精選轉蛋（含 50 抽保底）</h3><span class="tiny">全 175 台機體</span></div>
+            <div class="panel-head"><h3>🚀 常駐全機體精選轉蛋（含 50 抽保底）</h3><span class="tiny">全 176 台機體</span></div>
             <div class="btn-row">
               <button class="btn" id="gPull1">單抽（100 鑽）</button>
               <button class="btn blue" id="gPull10">10 連抽（900 鑽 · 保底 SR+）</button>
@@ -2227,7 +2227,7 @@
     }
   }
 
-  // ==================== PAGE 6: MS ENCYCLOPEDIA (ALL 175 NAMED GUNDAMS) ====================
+  // ==================== PAGE 6: MS ENCYCLOPEDIA (ALL 176 NAMED GUNDAMS) ====================
   function renderDexPage() {
     const sf = $('dexSeriesFilter');
     if (sf.options.length <= 1) {
