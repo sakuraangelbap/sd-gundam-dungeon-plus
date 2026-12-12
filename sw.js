@@ -3,8 +3,8 @@
 // capped runtime cache. The previous worker cached every GIF forever
 // (175 GIFs ≈ 104MB), which can trigger iOS storage pressure, tab freezes
 // and website-data eviction that also endangers the localStorage save.
-const CACHE_NAME = 'sd-gundam-dungeon-plus-v4-core';
-const RUNTIME_CACHE = 'sd-gundam-dungeon-plus-v4-runtime';
+const CACHE_NAME = 'sd-gundam-dungeon-plus-v5-core';
+const RUNTIME_CACHE = 'sd-gundam-dungeon-plus-v5-runtime';
 const MAX_GIF_CACHE_ENTRIES = 24;
 const MAX_RUNTIME_CACHE_ENTRIES = 96;
 const CORE_ASSETS = [
@@ -75,20 +75,20 @@ async function networkFirst(request, cacheName) {
   }
 }
 
-async function imageStaleWhileRevalidate(event) {
+async function imageCacheFirst(event) {
   const cache = await caches.open(RUNTIME_CACHE);
   const cached = await cache.match(event.request, { ignoreSearch: true });
-  const network = fetch(event.request)
-    .then(async resp => {
-      if (resp && resp.status === 200) {
-        await cache.put(event.request, resp.clone());
-        await trimRuntimeCache(cache);
-      }
-      return resp;
-    })
-    .catch(() => cached);
-  event.waitUntil(network.catch(() => {}));
-  return cached || network;
+  if (cached) return cached;
+  const resp = await fetch(event.request);
+  if (resp && resp.status === 200) {
+    // Cache in the background; do not block the image on cache trimming.
+    event.waitUntil(
+      cache.put(event.request, resp.clone())
+        .then(() => trimRuntimeCache(cache))
+        .catch(() => {})
+    );
+  }
+  return resp;
 }
 
 self.addEventListener('fetch', event => {
@@ -99,7 +99,7 @@ self.addEventListener('fetch', event => {
   const path = url.pathname;
   const isImage = /\.(?:gif|webp|png|jpe?g|svg)$/i.test(path);
   if (isImage) {
-    event.respondWith(imageStaleWhileRevalidate(event));
+    event.respondWith(imageCacheFirst(event));
     return;
   }
 

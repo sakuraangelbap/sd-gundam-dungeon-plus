@@ -30,6 +30,8 @@
   let lastSaveAt = 0;
   let lastBackupSaveAt = 0;
   let saveFailureWarned = false;
+  let baseSavedAt = 0;
+  let pendingNewerSave = false;
   let lastAllyGifAt = 0;
   let lastHudRenderAt = 0;
   let lastCbActionKey = '';
@@ -212,6 +214,7 @@
     for (const cand of candidates) {
       try {
         S = normalizeState(cand.state);
+        baseSavedAt = cand.savedAt || 0;
         if (!primary && backup && cand === backup) {
           setTimeout(() => toast('🛟 主存檔損壞，已自動由備份存檔回復進度'), 300);
         }
@@ -227,6 +230,7 @@
       const v1 = readSaveRecord('sdgundam_emugif_offline_v1');
       if (v1) {
         S = normalizeState(v1.state);
+        baseSavedAt = v1.savedAt || 0;
         S.dia = Math.max(S.dia, 3000);
         S.gold = Math.max(S.gold, 8000);
         toast('✨ 已自動繼承舊版存檔並升級至 SD高達地城＋！');
@@ -236,17 +240,59 @@
     S = defState();
   }
 
+  function bestStoredSave() {
+    const primary = readSaveRecord(SAVE_KEY);
+    const backup = readSaveRecord(SAVE_BACKUP_KEY);
+    return [primary, backup].filter(Boolean).sort((a, b) => b.savedAt - a.savedAt)[0] || null;
+  }
+
+  // Anti-rollback: a stale tab / home-screen instance that was frozen by iOS
+  // must never overwrite newer progress written by another instance. If the
+  // stored record is newer than the one this instance loaded/last wrote,
+  // adopt it instead of saving over it. Returns true when saving must stop.
+  function adoptNewerStoredSave() {
+    if (saveDisabled || !S) return false;
+    const best = bestStoredSave();
+    if (!best || best.savedAt <= baseSavedAt) return false;
+    const battleOpen = $('battleModal') && $('battleModal').classList.contains('open');
+    if (battleOpen) {
+      pendingNewerSave = true;
+      return true;
+    }
+    try {
+      S = normalizeState(best.state);
+    } catch (e) {
+      return false;
+    }
+    baseSavedAt = best.savedAt;
+    pendingNewerSave = false;
+    renderHud();
+    spawnPatrolEnemy();
+    if (curPage === 'p-patrol') renderPatrolUI();
+    toast('🔄 偵測到較新進度，已自動同步，唔會退回舊存檔');
+    return true;
+  }
+
   function packSaveRecord() {
     S.lastSeen = Date.now();
     const body = JSON.stringify(S);
-    return JSON.stringify({ v: 3, savedAt: S.lastSeen, checksum: saveChecksum(body), body });
+    return {
+      packed: JSON.stringify({ v: 3, savedAt: S.lastSeen, checksum: saveChecksum(body), body }),
+      savedAt: S.lastSeen,
+    };
   }
 
   function writeSaveRecord(packed, force) {
     let ok = true;
-    try { localStorage.setItem(SAVE_KEY, packed); } catch (e) { ok = false; }
+    try {
+      localStorage.setItem(SAVE_KEY, packed);
+      // Read back: under iOS storage/memory pressure a write can appear to
+      // succeed in-session yet never reach disk, rolling progress back to
+      // the last durable save after a freeze/kill.
+      if (localStorage.getItem(SAVE_KEY) !== packed) ok = false;
+    } catch (e) { ok = false; }
     const now = Date.now();
-    if (force || now - lastBackupSaveAt > 15000) {
+    if (force || now - lastBackupSaveAt > 30000) {
       try {
         localStorage.setItem(SAVE_BACKUP_KEY, packed);
         lastBackupSaveAt = now;
@@ -265,18 +311,60 @@
     return ok;
   }
 
+  // IndexedDB mirror: a second, transaction-based durable copy. If iOS
+  // kills the tab during a freeze and localStorage rolls back to the last
+  // flushed state, boot recovers the newer record from here.
+  let saveDbPromise = null;
+  function openSaveDb() {
+    if (!('indexedDB' in window)) return Promise.resolve(null);
+    if (!saveDbPromise) {
+      saveDbPromise = new Promise(resolve => {
+        try {
+          const req = indexedDB.open('sdgundam-dungeon-plus', 1);
+          req.onupgradeneeded = () => { req.result.createObjectStore('saves'); };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => resolve(null);
+          req.onblocked = () => resolve(null);
+        } catch (e) { resolve(null); }
+      });
+    }
+    return saveDbPromise;
+  }
+  function idbPutSave(packed) {
+    openSaveDb().then(db => {
+      if (!db) return;
+      try { db.transaction('saves', 'readwrite').objectStore('saves').put(packed, 'main'); } catch (e) {}
+    }).catch(() => {});
+  }
+  function idbGetSave() {
+    return openSaveDb().then(db => new Promise(resolve => {
+      if (!db) return resolve(null);
+      try {
+        const req = db.transaction('saves', 'readonly').objectStore('saves').get('main');
+        req.onsuccess = () => {
+          const rec = parseSaveRecord(req.result);
+          resolve(rec ? { rec, packed: req.result } : null);
+        };
+        req.onerror = () => resolve(null);
+      } catch (e) { resolve(null); }
+    })).catch(() => null);
+  }
+
   function saveState(force) {
     if (saveDisabled || !S) return false;
+    if (adoptNewerStoredSave()) return true;
     const now = Date.now();
-    if (!force && now - lastSaveAt < 1500) {
+    if (!force && now - lastSaveAt < 4000) {
       if (!saveTimer) {
-        saveTimer = setTimeout(() => { saveTimer = null; saveState(true); }, 1600 - (now - lastSaveAt));
+        saveTimer = setTimeout(() => { saveTimer = null; saveState(true); }, 4100 - (now - lastSaveAt));
       }
       return true;
     }
     lastSaveAt = now;
-    const packed = packSaveRecord();
+    const { packed, savedAt } = packSaveRecord();
+    idbPutSave(packed);
     if (writeSaveRecord(packed, force)) {
+      baseSavedAt = savedAt;
       saveFailureWarned = false;
       return true;
     }
@@ -287,7 +375,9 @@
       caches.keys()
         .then(keys => Promise.all(keys.map(k => caches.delete(k))))
         .then(() => {
-          if (!writeSaveRecord(packed, true) && !saveFailureWarned) {
+          if (writeSaveRecord(packed, true)) {
+            baseSavedAt = savedAt;
+          } else if (!saveFailureWarned) {
             saveFailureWarned = true;
             toast('⚠️ 存檔空間不足，請立即到「扭蛋活動 → 存檔」匯出備份');
           }
@@ -362,10 +452,24 @@
     $('pityBadge').textContent = `保底：${S.pity}/50`;
   }
 
+  // Removing src is the only reliable way to stop iOS Safari decoding an
+  // animated GIF that is off-screen; display:none alone may keep it alive.
+  function stopGif(img) {
+    if (!img) return;
+    img.removeAttribute('src');
+    if (img.dataset) { img.dataset.uid = ''; img.dataset.gif = ''; }
+  }
+  function stopPatrolGifs() {
+    stopGif($('patrolAllyGif'));
+    stopGif($('patrolEnemyGif'));
+  }
+
   function switchPage(pageId) {
     curPage = pageId;
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('on', p.id === pageId));
     document.querySelectorAll('[data-page]').forEach(b => b.classList.toggle('on', b.dataset.page === pageId));
+    if (pageId !== 'p-patrol') stopPatrolGifs();
+    if (pageId !== 'p-units') stopGif($('uDetailGif'));
     if (pageId === 'p-patrol') renderPatrolUI();
     if (pageId === 'p-units') renderUnitsPage();
     if (pageId === 'p-dungeon') renderDungeonPage();
@@ -685,6 +789,11 @@
   function closeBattleModal() {
     window.CommandBattle.stop();
     $('battleModal').classList.remove('open');
+    stopGif($('cbActionGif'));
+    lastCbActionKey = '';
+    lastCbCmdKey = '';
+    lastCbLogHtml = '';
+    if (pendingNewerSave) adoptNewerStoredSave();
   }
 
   function renderCommandBattleModal(st) {
@@ -699,11 +808,7 @@
     $('cbAutoBtn').className = `btn xs ${st.auto ? 'green' : 'ghost'}`;
     $('cbSpeedBtn').textContent = `速度：${st.speed}×`;
 
-    const renderUnit = (c, isEnemy) => {
-      const hpPct = Math.max(0, c.hp / c.maxHp * 100);
-      const atbPct = Math.min(100, c.atb);
-      const isAct = c.uid === st.activeUid;
-      const isTgt = isEnemy && c.uid === st.selectedEnemyUid;
+    const tagsHtml = c => {
       const tags = [];
       if (c.shield > 0) tags.push(`<span class="stag b">🛡️${fmt(c.shield)}</span>`);
       if (c.buffs.atkUp > 0) tags.push('<span class="stag b">ATK↑</span>');
@@ -712,28 +817,75 @@
       if (c.debuffs.defDown > 0) tags.push('<span class="stag d">破甲</span>');
       if (c.debuffs.burn > 0) tags.push('<span class="stag d">🔥燃燒</span>');
       if (c.debuffs.stun > 0) tags.push('<span class="stag d">⚡麻痺</span>');
+      return tags.join('');
+    };
 
+    const renderUnit = (c, isEnemy) => {
+      const hpPct = Math.max(0, c.hp / c.maxHp * 100);
+      const atbPct = Math.min(100, c.atb);
+      const isAct = c.uid === st.activeUid;
+      const isTgt = isEnemy && c.uid === st.selectedEnemyUid;
       return `
         <div class="cb-unit ${c.isBoss ? 'boss' : ''} ${isAct ? 'active' : ''} ${isTgt ? 'targeted' : ''} ${c.alive ? '' : 'dead'}"
-             ${isEnemy && c.alive ? `data-target="${c.uid}" style="cursor:pointer"` : ''}>
+             data-uid="${c.uid}" ${isEnemy && c.alive ? `data-target="${c.uid}" style="cursor:pointer"` : ''}>
           <div style="display:flex;justify-content:space-between;align-items:center;font-size:10px">
             ${attrChipHtml(c.attr)}
-            <span class="tiny">${c.alive ? fmt(c.hp) : '擊破'}</span>
+            <span class="tiny cb-hp-txt">${c.alive ? fmt(c.hp) : '擊破'}</span>
           </div>
           <img src="${c.thumb}" alt="${c.name}" decoding="async">
           <div class="cname">${c.name}</div>
-          <div class="bar sm" style="margin-top:3px"><div class="bar-fill ${isEnemy ? 'enemy' : 'hp'}" style="width:${hpPct}%"></div></div>
-          <div class="bar sm" style="margin-top:2px;height:4px"><div class="bar-fill atb" style="width:${atbPct}%"></div></div>
-          <div class="status-tags">${tags.join('')}</div>
+          <div class="bar sm" style="margin-top:3px"><div class="bar-fill ${isEnemy ? 'enemy' : 'hp'} cb-hp-bar" style="width:${hpPct}%"></div></div>
+          <div class="bar sm" style="margin-top:2px;height:4px"><div class="bar-fill atb cb-atb-bar" style="width:${atbPct}%"></div></div>
+          <div class="status-tags">${tagsHtml(c)}</div>
         </div>`;
     };
 
-    $('cbEnemyRow').innerHTML = st.enemies.map(e => renderUnit(e, true)).join('');
-    $('cbAllyRow').innerHTML = st.allies.map(a => renderUnit(a, false)).join('');
-
-    $('cbEnemyRow').querySelectorAll('[data-target]').forEach(el => {
-      el.onclick = () => window.CommandBattle.selectTarget(el.dataset.target);
-    });
+    // Build each row once per battle, then update bars/classes in place.
+    // Rebuilding both rows' innerHTML every ATB tick (250ms at 3x) churns
+    // DOM and image decoding hard enough to freeze iOS Safari.
+    const updateRow = (rowId, list, isEnemy) => {
+      const row = $(rowId);
+      const sig = list.map(c => c.uid).join(',');
+      if (row.dataset.sig !== sig) {
+        row.dataset.sig = sig;
+        row.innerHTML = list.map(c => renderUnit(c, isEnemy)).join('');
+        if (isEnemy) {
+          row.querySelectorAll('[data-target]').forEach(el => {
+            el.onclick = () => window.CommandBattle.selectTarget(el.dataset.target);
+          });
+        }
+        return;
+      }
+      const byUid = {};
+      row.querySelectorAll('.cb-unit').forEach(el => { byUid[el.dataset.uid] = el; });
+      list.forEach(c => {
+        const el = byUid[c.uid];
+        if (!el) return;
+        el.classList.toggle('active', c.uid === st.activeUid);
+        el.classList.toggle('targeted', isEnemy && c.uid === st.selectedEnemyUid);
+        el.classList.toggle('dead', !c.alive);
+        const hpTxt = el.querySelector('.cb-hp-txt');
+        if (hpTxt) hpTxt.textContent = c.alive ? fmt(c.hp) : '擊破';
+        const hpBar = el.querySelector('.cb-hp-bar');
+        if (hpBar) hpBar.style.width = Math.max(0, c.hp / c.maxHp * 100) + '%';
+        const atbBar = el.querySelector('.cb-atb-bar');
+        if (atbBar) atbBar.style.width = Math.min(100, c.atb) + '%';
+        const tagsEl = el.querySelector('.status-tags');
+        if (tagsEl) {
+          const html = tagsHtml(c);
+          if (tagsEl.dataset.html !== html) {
+            tagsEl.dataset.html = html;
+            tagsEl.innerHTML = html;
+          }
+        }
+        if (isEnemy) {
+          if (c.alive) { el.dataset.target = c.uid; el.style.cursor = 'pointer'; }
+          else { delete el.dataset.target; el.style.cursor = ''; }
+        }
+      });
+    };
+    updateRow('cbEnemyRow', st.enemies, true);
+    updateRow('cbAllyRow', st.allies, false);
 
     // Action GIF showcase. Only touch the GIF/floaters when the action
     // actually changes; re-setting img.src every ATB tick restarts decoding
@@ -910,7 +1062,11 @@
       <span class="badge">${window.ROLES[u.role].icon}${window.ROLES[u.role].name}</span>
       ${st.evo ? '<span class="badge evo">★已進化</span>' : ''}
     `;
-    $('uDetailGif').src = u.gif;
+    const detailGif = $('uDetailGif');
+    if (detailGif.dataset.gif !== u.gif) {
+      detailGif.src = u.gif;
+      detailGif.dataset.gif = u.gif;
+    }
     $('uDetailSeries').textContent = `${u.code} · ${u.series} · GIF: ${u.gifName}`;
 
     $('uStatGrid').innerHTML = `
@@ -1989,8 +2145,9 @@
         <div class="panel">
           <div class="panel-head"><h3>💾 離線存檔管理（支援舊版存檔無縫匯入）</h3></div>
           <div class="muted" style="margin-bottom:10px">
-            存檔自動儲存在瀏覽器本機 <code>localStorage</code>，完全離線運作！支援匯出 JSON 備份，亦可直接匯入舊版 <code>sdgundam-emugif-save.json</code> 存檔。
+            存檔自動儲存在瀏覽器本機（主檔＋備份檔雙槽），完全離線運作！支援匯出 JSON 備份，亦可直接匯入舊版 <code>sdgundam-emugif-save.json</code> 存檔。Safari 分頁與「加入主畫面」App 的存檔互相獨立，請固定使用同一個入口遊玩。
           </div>
+          <div class="tiny" id="saveHealth" style="margin-bottom:10px;line-height:1.7"></div>
           <div class="btn-row" style="margin-bottom:10px">
             <button class="btn blue" id="btnExportSave">📤 匯出存檔 JSON</button>
             <button class="btn red" id="btnResetSave">🗑️ 重置全部進度</button>
@@ -1998,15 +2155,49 @@
           <label class="tiny">📥 匯入存檔（JSON）：<input type="file" id="inpImportSave" accept=".json,application/json" style="margin-top:4px"></label>
         </div>
       `;
-      $('btnExportSave').onclick = () => {
-        saveState(true);
+      const renderSaveHealth = () => {
+        const el = $('saveHealth');
+        if (!el) return;
+        let primaryLen = 0, backupLen = 0;
+        try {
+          primaryLen = (localStorage.getItem(SAVE_KEY) || '').length;
+          backupLen = (localStorage.getItem(SAVE_BACKUP_KEY) || '').length;
+        } catch (e) {}
+        const lastSaved = S.lastSeen ? new Date(S.lastSeen).toLocaleString('zh-Hant') : '未知';
+        const lastExport = S.lastExportAt ? new Date(S.lastExportAt).toLocaleString('zh-Hant') : '從未匯出（建議立即匯出一次）';
+        el.innerHTML = `🛟 主存檔：${primaryLen ? Math.round(primaryLen / 1024) + ' KB' : '無'} · 備份存檔：${backupLen ? Math.round(backupLen / 1024) + ' KB' : '無'}<br>🕒 最後存檔：${lastSaved}<br>📤 最後匯出備份：${lastExport}`;
+      };
+      renderSaveHealth();
+      $('btnExportSave').onclick = async () => {
+        const filename = `sd-gundam-dungeon-plus-save-${new Date().toISOString().slice(0, 10)}.json`;
         const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        const url = URL.createObjectURL(blob);
-        a.href = url;
-        a.download = `sd-gundam-dungeon-plus-save-${new Date().toISOString().slice(0, 10)}.json`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        // iOS Safari often just opens a blob download in a new tab instead of
+        // saving it, so the "backup" never lands in Files. Prefer the share
+        // sheet (Save to Files) where file sharing is supported.
+        let exported = false;
+        try {
+          const file = new File([blob], filename, { type: 'application/json' });
+          if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            await navigator.share({ files: [file], title: filename });
+            exported = true;
+          }
+        } catch (e) {
+          if (e && e.name === 'AbortError') return; // user cancelled the share sheet
+        }
+        if (!exported) {
+          const a = document.createElement('a');
+          const url = URL.createObjectURL(blob);
+          a.href = url;
+          a.download = filename;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          exported = true;
+        }
+        if (exported) {
+          S.lastExportAt = Date.now();
+          saveState(true);
+          renderSaveHealth();
+        }
       };
       $('btnResetSave').onclick = () => {
         if (!confirm('確定要清除全部存檔重新開始嗎？')) return;
@@ -2378,7 +2569,29 @@
     spawnPatrolEnemy();
     renderPatrolUI();
     renderHud();
-    saveState(true);
+    // Recover from the IndexedDB mirror before the first save of this
+    // session, so a rolled-back localStorage cannot overwrite newer
+    // progress that only survived in IndexedDB.
+    Promise.race([
+      idbGetSave(),
+      new Promise(resolve => setTimeout(() => resolve(null), 1500)),
+    ]).then(found => {
+      if (found && found.rec.savedAt > baseSavedAt) {
+        try {
+          S = normalizeState(found.rec.state);
+          baseSavedAt = found.rec.savedAt;
+          try {
+            localStorage.setItem(SAVE_KEY, found.packed);
+            localStorage.setItem(SAVE_BACKUP_KEY, found.packed);
+          } catch (e) {}
+          renderHud();
+          spawnPatrolEnemy();
+          if (curPage === 'p-patrol') renderPatrolUI();
+          toast('🛟 已由備份資料庫回復凍結前嘅最新進度');
+        } catch (e) { console.warn('IDB save recovery failed', e); }
+      }
+      saveState(true);
+    }).catch(() => saveState(true));
 
     if (navigator.storage && navigator.storage.persist) {
       navigator.storage.persist().catch(() => {});
@@ -2389,8 +2602,12 @@
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         saveState(true);
+        stopPatrolGifs();
       } else {
-        if (!$('battleModal').classList.contains('open')) checkOfflineRewards();
+        // Sync newer progress first; never let a thawed stale instance
+        // settle offline rewards and save over it.
+        adoptNewerStoredSave();
+        if (!pendingNewerSave && !$('battleModal').classList.contains('open')) checkOfflineRewards();
         saveState(true);
         renderHud();
         if (curPage === 'p-patrol') renderPatrolUI();
@@ -2398,6 +2615,12 @@
     });
     window.addEventListener('pagehide', () => saveState(true));
     window.addEventListener('blur', () => saveState(true));
+    window.addEventListener('storage', e => {
+      if (e.key === SAVE_KEY || e.key === SAVE_BACKUP_KEY) adoptNewerStoredSave();
+    });
+    window.addEventListener('pageshow', e => {
+      if (e.persisted) adoptNewerStoredSave();
+    });
 
     // Auto patrol tick. Pause while hidden instead of accumulating work and
     // decoding GIFs in the background; offline rewards settle on return.
