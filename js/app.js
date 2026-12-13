@@ -2652,6 +2652,57 @@
       saveState(); renderHud();
     };
 
+
+    // ---- BGM via official YouTube embeds (streamed, not copied) ----
+    const BGM_TRACKS=[
+      {id:'sNZu7ofxnyU',name:'G Generation ETERNAL · Home / Lobby'},
+      {id:'dxZSa66rfjY',name:'FREEDOM (Instrumental) — 西川貴教'},
+      {id:'eTDLY0B7z_0',name:'JUST COMMUNICATION (Instrumental) — TWO-MIX'},
+    ];
+    let bgmPlayer=null,bgmMode=localStorage.getItem('sdg_bgm_mode')||'off',bgmCur=null;
+    function bgmEnsureBox(){
+      let box=$('bgmBox');
+      if(!box){box=document.createElement('div');box.id='bgmBox';
+        box.style.cssText='position:fixed;right:10px;bottom:76px;z-index:900;width:200px;background:rgba(10,18,32,.92);border:1px solid rgba(125,211,252,.5);border-radius:12px;padding:6px;display:none';
+        box.innerHTML='<div id="bgmTitle" style="font-size:11px;color:#bae6fd;font-weight:700;margin:2px 2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="bgmFrame"></div><div style="display:flex;gap:5px;margin-top:5px"><button class="btn sm" id="bgmNext" style="flex:1">⏭ 下一首</button><button class="btn sm ghost" id="bgmStop" style="flex:1">⏹ 停止</button></div>';
+        document.body.appendChild(box);
+        $('bgmStop').onclick=()=>bgmSetMode('off');
+        $('bgmNext').onclick=()=>bgmPlay(bgmMode==='random'?null:bgmCur);
+      }
+      return box;
+    }
+    function bgmPlay(trackId){
+      const box=bgmEnsureBox();box.style.display='block';
+      let t=BGM_TRACKS.find(x=>x.id===trackId);
+      if(!t){const pool=BGM_TRACKS.filter(x=>x.id!==bgmCur);t=pool[Math.floor(Math.random()*pool.length)]||BGM_TRACKS[0];}
+      bgmCur=t.id;$('bgmTitle').textContent='🎵 '+t.name;
+      const start=()=>{
+        if(bgmPlayer&&bgmPlayer.loadVideoById){bgmPlayer.loadVideoById(t.id);return;}
+        bgmPlayer=new YT.Player('bgmFrame',{width:'100%',height:'112',videoId:t.id,
+          playerVars:{autoplay:1,controls:1,rel:0,playsinline:1},
+          events:{onReady:e=>{e.target.setVolume(45);e.target.playVideo();},
+                  onStateChange:e=>{if(e.data===YT.PlayerState.ENDED)bgmPlay(bgmMode==='random'?null:bgmCur);}}});
+      };
+      if(window.YT&&window.YT.Player)start();
+      else{window.onYouTubeIframeAPIReady=start;
+        if(!document.querySelector('script[src*="youtube.com/iframe_api"]')){
+          const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';document.head.appendChild(sc);}}
+    }
+    function bgmSetMode(mode){
+      bgmMode=mode;localStorage.setItem('sdg_bgm_mode',mode);
+      if(mode==='off'){const b=$('bgmBox');if(b)b.style.display='none';
+        if(bgmPlayer&&bgmPlayer.stopVideo)bgmPlayer.stopVideo();toast('🎵 背景音樂已關閉');return;}
+      bgmPlay(mode==='random'?null:mode);
+      toast(mode==='random'?'🎵 隨機播放背景音樂':'🎵 播放：'+(BGM_TRACKS.find(x=>x.id===mode)||{}).name);
+    }
+    $('btnBgm').onclick=()=>{
+      const opts=[['off','⏹ 關閉背景音樂'],['random','🔀 隨機播放三首'],...BGM_TRACKS.map(t=>[t.id,'🎵 '+t.name])];
+      openInfoModal('🎵 背景音樂（YouTube 串流播放）',
+        '<div class="list-stack">'+opts.map(([v,n])=>`<button class="btn ${bgmMode===v?'':'ghost'}" data-bgm="${v}" style="text-align:left">${bgmMode===v?'▶ ':''}${n}</button>`).join('')+
+        '<div class="tiny">音樂經 YouTube 官方播放器串流，需要網絡；播放器會顯示喺右下角，可隨時下一首／停止。瀏覽器唔容許自動播放，所以每次開遊戲要撳一次 🎵 先開始。</div></div>');
+      document.querySelectorAll('[data-bgm]').forEach(b=>b.onclick=()=>{bgmSetMode(b.dataset.bgm);$('infoModal').classList.remove('open');});
+    };
+
     $('btnMute').onclick = () => {
       const m = !window.SFX.isMuted();
       window.SFX.setMuted(m);
