@@ -539,10 +539,16 @@
     $('enemyAttrChip').style.cssText = `color:${at.color};background:${at.bg};border:1px solid ${at.color}55`;
     $('enemyNameLbl').textContent = `${u.name}`;
     const enemyImg = $('patrolEnemyGif');
+    const eBox = $('enemySpriteBox');
     if (curPage === 'p-patrol' && !document.hidden) {
       if (enemyImg.dataset.uid != u.id) {
         enemyImg.src = u.gif;
         enemyImg.dataset.uid = u.id;
+      }
+      if (eBox) {
+        eBox.classList.remove('enemy-enter');
+        void eBox.offsetWidth;
+        eBox.classList.add('enemy-enter');
       }
     } else {
       // Defer decoding a fresh multi-MB GIF while another page/background is shown.
@@ -560,6 +566,8 @@
     $('comboBadge').textContent = S.fever >= 100 ? `🔥 FEVER 連擊 ×${S.combo}` : `連擊 ×${S.combo}`;
     $('feverBar').style.width = Math.min(100, S.fever) + '%';
     $('feverTxt').textContent = S.fever >= 100 ? '🔥 FEVER 爆發中 (+80% 傷害 & 掉率UP!)' : `FEVER ${Math.floor(S.fever)}%`;
+    const stg = $('patrolStage');
+    if (stg) stg.classList.toggle('fever-on', S.fever >= 100);
 
     const a = getCurArea();
     const kills = S.areaKills[a.id] || 0;
@@ -571,6 +579,58 @@
     bossBtn.disabled = !ready;
     const bu = window.UNITS[a.bossId];
     bossBtn.textContent = ready ? `👑 召喚 BOSS：${bu ? bu.name : '頭目'} (指令戰)` : `👑 召喚頭目 (${kills}/${a.killsReq})`;
+  }
+
+  const ATTR_FX_COLORS = {
+    fire: '#f97316',
+    water: '#38bdf8',
+    wind: '#10b981',
+    light: '#facc15',
+    dark: '#c084fc',
+  };
+
+  function isMeleeWeapon(name) {
+    return /劍|刀|鐮|斧|爪|牙|鞭|槍|叉|拳|衝|斬|戟|彎刀/.test(name || '');
+  }
+
+  function spawnPatrolVfx(kind, attrCol, opts) {
+    const layer = $('vfxLayer');
+    if (!layer) return;
+    while (layer.children.length >= 10) layer.firstChild.remove();
+    const el = document.createElement('div');
+    const o = opts || {};
+    if (kind === 'beam') {
+      el.className = 'vfx-beam';
+      el.style.setProperty('--fx-col', attrCol || '#38bdf8');
+      el.style.setProperty('--fx-ang', (o.ang !== undefined ? o.ang : (-7 + Math.random() * 14)).toFixed(1) + 'deg');
+      el.style.top = (42 + Math.random() * 14) + '%';
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 290);
+    } else if (kind === 'slash') {
+      el.className = 'vfx-slash';
+      el.style.setProperty('--fx-col', attrCol || '#10b981');
+      el.style.left = (68 + Math.random() * 10) + '%';
+      el.style.top = (42 + Math.random() * 14) + '%';
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 310);
+    } else if (kind === 'impact') {
+      el.className = 'vfx-impact' + (o.big ? ' big' : '');
+      el.style.setProperty('--fx-col', attrCol || '#fde047');
+      el.style.left = (68 + Math.random() * 12) + '%';
+      el.style.top = (42 + Math.random() * 14) + '%';
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 330);
+    } else if (kind === 'explode') {
+      el.className = 'vfx-explode';
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 460);
+    } else if (kind === 'tap' && o.xPct !== undefined && o.yPct !== undefined) {
+      el.className = 'vfx-tap-ring';
+      el.style.left = o.xPct + '%';
+      el.style.top = o.yPct + '%';
+      layer.appendChild(el);
+      setTimeout(() => el.remove(), 350);
+    }
   }
 
   function spawnFloatText(containerId, text, kind, xPct, yPct) {
@@ -593,7 +653,7 @@
     if (box && curPage === 'p-patrol' && !document.hidden) box.innerHTML = patrolLogs.join('<br>');
   }
 
-  function doPatrolAttack(isManual) {
+  function doPatrolAttack(isManual, tapEvent) {
     if (!patrolEnemy) return;
     const activeSquad = S.squad.filter(id => id !== null && S.owned[id]);
     if (activeSquad.length === 0) return;
@@ -620,17 +680,38 @@
       const allyImg = $('patrolAllyGif');
       const now = Date.now();
       const gifGap = IS_IOS ? 2600 : 1200;
-      // Rotating a fresh multi-MB animated GIF every 520ms is the main iOS
-      // memory-pressure trigger. Keep true GIF animation, but rotate less often.
       if (allyImg.dataset.uid != uid && (isManual || !allyImg.dataset.uid || now - lastAllyGifAt >= gifGap)) {
         allyImg.src = u.gif;
         allyImg.dataset.uid = uid;
         lastAllyGifAt = now;
       }
       $('patrolAllyCap').textContent = `${u.name}・${u.s1}`;
+
+      const aBox = $('allySpriteBox');
+      if (aBox) {
+        aBox.classList.remove('lunge-ally');
+        void aBox.offsetWidth;
+        aBox.classList.add('lunge-ally');
+      }
       const eBox = $('enemySpriteBox');
-      eBox.classList.add('hit');
-      setTimeout(() => eBox.classList.remove('hit'), 110);
+      if (eBox) {
+        eBox.classList.remove('hit');
+        void eBox.offsetWidth;
+        eBox.classList.add('hit');
+      }
+
+      const fxCol = ATTR_FX_COLORS[u.attr] || '#38bdf8';
+      spawnPatrolVfx(isMeleeWeapon(u.s1) ? 'slash' : 'beam', fxCol);
+      spawnPatrolVfx('impact', isCrit ? '#fb7185' : attrMult > 1 ? '#38bdf8' : fxCol, { big: isCrit || attrMult > 1 });
+      if (tapEvent && tapEvent.currentTarget) {
+        const rect = tapEvent.currentTarget.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0 && tapEvent.clientX) {
+          spawnPatrolVfx('tap', fxCol, {
+            xPct: ((tapEvent.clientX - rect.left) / rect.width) * 100,
+            yPct: ((tapEvent.clientY - rect.top) / rect.height) * 100,
+          });
+        }
+      }
 
       if (isManual) {
         isCrit ? window.SFX.crit() : window.SFX.beam();
@@ -644,6 +725,9 @@
     }
 
     if (patrolEnemy.hp <= 0) {
+      if (curPage === 'p-patrol' && !document.hidden) {
+        spawnPatrolVfx('explode', '#f97316');
+      }
       const a = getCurArea();
       const feverMult = S.fever >= 100 ? 1.5 : 1.0;
       const g = Math.round(a.goldBase * (0.85 + Math.random() * 0.35) * feverMult);
@@ -761,16 +845,16 @@
       if (res.won) {
         const rewardSummary = onVictoryRewards ? onVictoryRewards() : '';
         box.innerHTML = `
-          <div class="panel" style="margin:0;border-color:#10b981;background:rgba(16,185,129,.12)">
-            <div style="font-size:16px;font-weight:900;color:#34d399">🏆 勝利！作戰大成功！</div>
-            <div class="muted" style="margin:6px 0;color:#f1f5f9">${rewardSummary}</div>
+          <div class="sub-well accent-green" style="margin:0">
+            <div style="font-size:16px;font-weight:900;color:#047857">🏆 勝利！作戰大成功！</div>
+            <div class="muted" style="margin:6px 0;color:#0f2347;font-weight:700">${rewardSummary}</div>
             <button class="btn green block" id="cbCloseWinBtn">領取戰利品並返回</button>
           </div>`;
         $('cbCloseWinBtn').onclick = closeBattleModal;
       } else {
         box.innerHTML = `
-          <div class="panel" style="margin:0;border-color:#e11d48;background:rgba(225,29,72,.12)">
-            <div style="font-size:16px;font-weight:900;color:#fb7185">💀 小隊撤退…敵軍火力強大</div>
+          <div class="sub-well accent-red" style="margin:0">
+            <div style="font-size:16px;font-weight:900;color:#be123c">💀 小隊撤退…敵軍火力強大</div>
             <div class="muted" style="margin:6px 0">建議前往「機體養成」提升等級、分配能力值 +99、鍛造裝備或設定同屬性「技能支援」！</div>
             <button class="btn ghost block" id="cbCloseLoseBtn">返回整備</button>
           </div>`;
@@ -797,6 +881,78 @@
     lastCbCmdKey = '';
     lastCbLogHtml = '';
     if (pendingNewerSave) adoptNewerStoredSave();
+  }
+
+  function playCommandBattleFx(act, st) {
+    const fxLayer = $('cbFxLayer');
+    const cbStage = $('cbStage');
+    if (!fxLayer || !act || !act.actor) return;
+    while (fxLayer.children.length >= 12) fxLayer.firstChild.remove();
+
+    const isAllyActor = st.allies.some(a => a.uid === act.actor.uid);
+    const fxCol = ATTR_FX_COLORS[act.actor.attr] || '#38bdf8';
+    const sType = act.skillType || 'basic';
+
+    // 1. Lunge the acting unit card
+    const actorCard = document.querySelector(`.cb-unit[data-uid="${act.actor.uid}"]`);
+    if (actorCard) {
+      const cls = isAllyActor ? 'cb-lunge-ally' : 'cb-lunge-enemy';
+      actorCard.classList.remove('cb-lunge-ally', 'cb-lunge-enemy');
+      void actorCard.offsetWidth;
+      actorCard.classList.add(cls);
+    }
+
+    // 2. Hit flash on affected targets
+    const effects = act.effects || [];
+    effects.forEach(fx => {
+      if (fx.uid && (fx.kind === 'dmg' || fx.kind === 'crit' || fx.kind === 'weak' || fx.kind === 'debuff')) {
+        const tgtCard = document.querySelector(`.cb-unit[data-uid="${fx.uid}"]`);
+        if (tgtCard) {
+          tgtCard.classList.remove('cb-hit');
+          void tgtCard.offsetWidth;
+          tgtCard.classList.add('cb-hit');
+        }
+      }
+    });
+
+    // 3. Diagonal Gundam G-Generation Cut-in Banner on Skill 2 / Skill 3
+    if (act.cmdNum === 2 || act.cmdNum === 3) {
+      const cut = document.createElement('div');
+      cut.className = 'cb-cutin' + (isAllyActor ? '' : ' enemy-cutin');
+      const tagTxt = act.cmdNum === 3 ? 'SUPPORT SKILL' : 'SPECIAL ATTACK';
+      cut.innerHTML = `<img src="${act.actor.thumb}" alt=""><div><div class="cutin-tag">${tagTxt} · ${act.actor.name}</div><div class="cutin-name">【${act.skillName}】</div></div>`;
+      fxLayer.appendChild(cut);
+      setTimeout(() => cut.remove(), 650);
+    }
+
+    // 4. Skill-specific visual VFX overlay
+    if (sType === 'heal' || sType === 'shield' || sType === 'buff_atk' || sType === 'buff_spd') {
+      const aura = document.createElement('div');
+      aura.className = 'cb-vfx-aura';
+      aura.style.setProperty('--fx-col', sType === 'heal' ? '#34d399' : sType === 'shield' ? '#38bdf8' : '#facc15');
+      if (!isAllyActor) { aura.style.bottom = 'auto'; aura.style.top = '8%'; }
+      fxLayer.appendChild(aura);
+      setTimeout(() => aura.remove(), 500);
+    } else if (sType === 'aoe' || sType === 'burn') {
+      const aoe = document.createElement('div');
+      aoe.className = 'cb-vfx-aoe' + (isAllyActor ? '' : ' on-allies');
+      aoe.style.setProperty('--fx-col', fxCol);
+      fxLayer.appendChild(aoe);
+      setTimeout(() => aoe.remove(), 450);
+      if (cbStage) { cbStage.classList.add('shake'); setTimeout(() => cbStage.classList.remove('shake'), 220); }
+    } else {
+      const hitEl = document.createElement('div');
+      hitEl.className = isMeleeWeapon(act.skillName) ? 'vfx-slash' : 'vfx-impact big';
+      hitEl.style.setProperty('--fx-col', fxCol);
+      hitEl.style.left = '50%';
+      hitEl.style.top = isAllyActor ? '24%' : '78%';
+      fxLayer.appendChild(hitEl);
+      setTimeout(() => hitEl.remove(), 340);
+      if (act.cmdNum >= 2 && cbStage) {
+        cbStage.classList.add('shake');
+        setTimeout(() => cbStage.classList.remove('shake'), 200);
+      }
+    }
   }
 
   function renderCommandBattleModal(st) {
@@ -843,9 +999,6 @@
         </div>`;
     };
 
-    // Build each row once per battle, then update bars/classes in place.
-    // Rebuilding both rows' innerHTML every ATB tick (250ms at 3x) churns
-    // DOM and image decoding hard enough to freeze iOS Safari.
     const updateRow = (rowId, list, isEnemy) => {
       const row = $(rowId);
       const sig = list.map(c => c.uid).join(',');
@@ -890,9 +1043,6 @@
     updateRow('cbEnemyRow', st.enemies, true);
     updateRow('cbAllyRow', st.allies, false);
 
-    // Action GIF showcase. Only touch the GIF/floaters when the action
-    // actually changes; re-setting img.src every ATB tick restarts decoding
-    // and was a major iOS freeze trigger.
     if (st.lastAction) {
       const actionKey = `${st.turnCount}|${st.lastAction.actor.uid}|${st.lastAction.skillName}|${st.logs[0] || ''}`;
       if (actionKey !== lastCbActionKey) {
@@ -905,6 +1055,7 @@
         }
         $('cbActionTitle').textContent = `${st.lastAction.actor.name} ▶ 【${st.lastAction.skillName}】`;
         $('cbActionDesc').textContent = st.logs[0] || '';
+        playCommandBattleFx(st.lastAction, st);
         if (st.lastAction.effects && st.lastAction.effects.length) {
           st.lastAction.effects.slice(0, 4).forEach((fx, i) => {
             spawnFloatText('cbFxLayer', fx.text, fx.kind, 25 + i * 18 + Math.random() * 8, 22 + Math.random() * 35);
@@ -913,8 +1064,6 @@
       }
     }
 
-    // Command buttons when awaiting player input. Rebuild only when the
-    // command state changes, not on every ATB tick.
     const cmdBar = $('cbCmdBar');
     const cmdActor = st.awaitingCommand ? st.allies.find(a => a.uid === st.activeUid) : null;
     const cmdKey = cmdActor
@@ -946,7 +1095,7 @@
           b.onclick = () => window.CommandBattle.useCommand(Number(b.dataset.cmd));
         });
       } else {
-        cmdBar.innerHTML = `<div class="tiny" style="grid-column:1/-1;text-align:center;padding:8px;color:#94a3b8">${st.finished ? '戰鬥結束' : st.auto ? '⚡ AUTO 自動指令戰鬥進行中…（點擊「AUTO：開」可切換手動下令）' : '⏳ ATB 行動條蓄力中…'}</div>`;
+        cmdBar.innerHTML = `<div class="tiny" style="grid-column:1/-1;text-align:center;padding:8px;color:var(--text-sub);font-weight:800">${st.finished ? '戰鬥結束' : st.auto ? '⚡ AUTO 自動指令戰鬥進行中…（點擊「AUTO：開」可切換手動下令）' : '⏳ ATB 行動條蓄力中…'}</div>`;
       }
     }
 
@@ -1104,15 +1253,15 @@
           </div>
         </div>
 
-        <div class="panel" style="padding:10px;margin-bottom:8px;background:rgba(9,14,22,.55)">
+        <div class="sub-well">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px">
-            <strong style="font-size:13px;color:#ffd859">⚡ 能力值 +強化（+${st.plusTotal} / +${st.plusCap} · 每次 ${fmt(pCost)} 金幣）</strong>
+            <strong style="font-size:13px;color:var(--cobalt-deep)">⚡ 能力值 +強化（+${st.plusTotal} / +${st.plusCap} · 每次 ${fmt(pCost)} 金幣）</strong>
             <button class="btn xs ghost" id="gPlusAuto">✨ 依類型自動配點 (+10)</button>
           </div>
           <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px">
             ${['hp', 'atk', 'def', 'spd'].map(k => `
-              <div style="display:flex;align-items:center;justify-content:space-between;background:#101926;padding:6px 8px;border-radius:8px;border:1px solid var(--border-steel)">
-                <span class="tiny"><b>${window.STAT_LABELS[k]}</b> +${o.plus[k] || 0}</span>
+              <div style="display:flex;align-items:center;justify-content:space-between;background:#ffffff;padding:6px 8px;border-radius:3px 8px 3px 8px;border:1px solid var(--border-steel)">
+                <span class="tiny" style="color:var(--text-main)"><b>${window.STAT_LABELS[k]}</b> +${o.plus[k] || 0}</span>
                 <div style="display:flex;gap:4px">
                   <button class="btn xs" data-plus="${k}" data-amt="1">+1</button>
                   <button class="btn xs blue" data-plus="${k}" data-amt="10">+10</button>
@@ -1122,15 +1271,15 @@
           </div>
         </div>
 
-        ${['R','SR','SSR'].includes(u.rarity)?`<div class="panel" style="padding:10px;margin-bottom:8px"><strong style="font-size:13px;color:#7dd3fc">🧴 ${u.rarity}屬性點潤滑油（持有 ${S.items['lube'+u.rarity]||0} 支 · 已用 ${st.lubTotal}/${window.LUBE_CAPS[u.rarity]}）</strong><div class="tiny">每支為指定能力 +1 潤滑點（效果等同 2 點能力值；${u.rarity} 額外上限共 +${window.LUBE_CAPS[u.rarity]}，唔佔 +99 上限；目標係追近 UR，但唔會超越 LR）。</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">${['hp','atk','def','spd'].map(k=>`<button class="btn xs blue" data-lube="${k}" ${(S.items['lube'+u.rarity]||0)<1||st.lubTotal>=window.LUBE_CAPS[u.rarity]?'disabled':''}>${window.STAT_LABELS[k]} +1</button>`).join('')}</div></div>`:''}
-        <div class="item-row" style="border-color:${o.evo ? '#10b981' : 'rgba(245,179,1,.45)'}">
+        ${['R','SR','SSR'].includes(u.rarity)?`<div class="sub-well accent-blue"><strong style="font-size:13px;color:var(--cobalt)">🧴 ${u.rarity}屬性點潤滑油（持有 ${S.items['lube'+u.rarity]||0} 支 · 已用 ${st.lubTotal}/${window.LUBE_CAPS[u.rarity]}）</strong><div class="tiny">每支為指定能力 +1 潤滑點（效果等同 2 點能力值；${u.rarity} 額外上限共 +${window.LUBE_CAPS[u.rarity]}，唔佔 +99 上限；目標係追近 UR，但唔會超越 LR）。</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px">${['hp','atk','def','spd'].map(k=>`<button class="btn xs blue" data-lube="${k}" ${(S.items['lube'+u.rarity]||0)<1||st.lubTotal>=window.LUBE_CAPS[u.rarity]?'disabled':''}>${window.STAT_LABELS[k]} +1</button>`).join('')}</div></div>`:''}
+        <div class="item-row" style="border-left-color:${o.evo ? '#10b981' : '#f59e0b'}">
           <div class="info">
             <div class="title">🌟 機體進化 ${o.evo ? '（已完成 ★）' : '（條件：Lv.50 且 能力+99，消耗 15,000 金幣）'}</div>
             <div class="desc">進化效果：全基礎能力 +28%、等級上限提升至 Lv.70、對有利屬性會心率 +30%、解鎖【${u.evoSkill}】，作為技能支援時可繼承 50% 能力+值！</div>
           </div>
           <button class="btn ${canEvo ? 'red' : 'ghost'} sm" id="gEvoBtn" ${!canEvo ? 'disabled' : ''}>${o.evo ? '★ 已進化' : '進化突破'}</button>
         </div>
-        ${window.LR_UNITS[selUnitId] ? `<div class="item-row" style="margin-top:8px;border-color:#ffd859"><div class="info"><div class="title">🌈 LR 升格 ${o.lr?'（已升格 LR）':`（UR碎片 ${o.lrDupes||0}/${window.LR_FRAGMENT_COST}）`}</div><div class="desc">雙屬性：${window.LR_UNITS[selUnitId].attrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('＋')} · 全能力 +18%、等級上限 Lv.80、+強化上限 +20<br>LR隊長技：${u.lrLeaderText||''}<br>條件：已進化 ★ + 同機 UR 碎片 ${window.LR_FRAGMENT_COST} 塊（重覆抽中 UR 自動轉碎片）</div></div><button class="btn ${!o.lr&&o.evo&&(o.lrDupes||0)>=window.LR_FRAGMENT_COST?'red':'ghost'} sm" id="gLrBtn" ${o.lr||!o.evo||(o.lrDupes||0)<window.LR_FRAGMENT_COST?'disabled':''}>${o.lr?'🌈 LR':'升格 LR'}</button></div>` : ''}
+        ${window.LR_UNITS[selUnitId] ? `<div class="item-row" style="margin-top:8px;border-left-color:#8b5cf6"><div class="info"><div class="title">🌈 LR 升格 ${o.lr?'（已升格 LR）':`（UR碎片 ${o.lrDupes||0}/${window.LR_FRAGMENT_COST}）`}</div><div class="desc">雙屬性：${window.LR_UNITS[selUnitId].attrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('＋')} · 全能力 +18%、等級上限 Lv.80、+強化上限 +20<br>LR隊長技：${u.lrLeaderText||''}<br>條件：已進化 ★ + 同機 UR 碎片 ${window.LR_FRAGMENT_COST} 塊（重覆抽中 UR 自動轉碎片）</div></div><button class="btn ${!o.lr&&o.evo&&(o.lrDupes||0)>=window.LR_FRAGMENT_COST?'red':'ghost'} sm" id="gLrBtn" ${o.lr||!o.evo||(o.lrDupes||0)<window.LR_FRAGMENT_COST?'disabled':''}>${o.lr?'🌈 LR':'升格 LR'}</button></div>` : ''}
       `;
 
       const doLvUp = count => {
@@ -1225,9 +1374,9 @@
               ${o.skillLv >= 5 ? 'MAX' : `強化 (晶片×${chipNeed})`}
             </button>
           </div>
-          <div class="panel" style="padding:10px;margin:0;border-color:rgba(56,189,248,.45);background:rgba(14,24,38,.75)">
-            <div style="font-size:13px;font-weight:900;color:#38bdf8;margin-bottom:4px">🔗 技能支援／技能繼承（怪物地城＋核心系統！）</div>
-            <div class="tiny" style="margin-bottom:8px">
+          <div class="sub-well accent-blue" style="margin:0">
+            <div style="font-size:13px;font-weight:900;color:var(--cobalt);margin-bottom:4px">🔗 技能支援／技能繼承（怪物地城＋核心系統！）</div>
+            <div class="tiny" style="margin-bottom:8px;color:var(--text-sub)">
               可選擇任一台<b>同屬性（${st.attrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('／')}）</b>機體作為支援機！<br>
               ① 主機體在指令戰鬥中獲得支援機的「第 2 技能」作為<b>第 3 指令技</b>！<br>
               ② 若支援機<b>已進化 ★</b>，主機體額外繼承支援機 <b>50% 的能力+值</b>！
@@ -1240,7 +1389,7 @@
                 return `<option value="${sid}" ${o.supportId === sid ? 'selected' : ''}>${su.name}（${su.s2} · ${so.evo ? '★已進化+值繼承!' : '未進化'}）</option>`;
               }).join('')}
             </select>
-            ${curSup ? `<div class="tiny" style="color:#34d399">目前支援中：<b>${curSup.name}</b> ▶ 第 3 技能【${curSup.s2}】${curSupO && curSupO.evo ? '（★ 已觸發 50% 能力+值繼承！）' : ''}</div>` : ''}
+            ${curSup ? `<div class="tiny" style="color:#047857;font-weight:800">目前支援中：<b>${curSup.name}</b> ▶ 第 3 技能【${curSup.s2}】${curSupO && curSupO.evo ? '（★ 已觸發 50% 能力+值繼承！）' : ''}</div>` : ''}
           </div>
           <div class="tiny">持有技能強化晶片：<b class="gold-txt">${S.items.skillChip || 0}</b>（異界覺醒宙域／試煉塔掉落）</div>
         </div>
@@ -1329,7 +1478,7 @@
         <div class="list-stack">
           <div class="item-row">
             <div class="info">
-              <div class="title">⚔️ 主武裝裝備（光束軍刀／步槍／斧）</div>${canLRGear?'<div class="desc" style="color:#f0abfc">🌈 LR裝備／石板已解鎖</div>':`<div class="desc">LR裝備／石板未解鎖：需進化＋潤滑點 ${lubTot}/${lubNeed}（上限75%）</div>`}
+              <div class="title">⚔️ 主武裝裝備（光束軍刀／步槍／斧）</div>${canLRGear?'<div class="desc" style="color:#7c3aed;font-weight:800">🌈 LR裝備／石板已解鎖</div>':`<div class="desc">LR裝備／石板未解鎖：需進化＋潤滑點 ${lubTot}/${lubNeed}（上限75%）</div>`}
               <select id="gWeaponSel" style="margin-top:5px">
                 <option value="">— 未裝備武器 —</option>
                 ${weapons.map(e => `<option value="${e.id}" ${o.weaponId === e.id ? 'selected' : ''}>${eqLabel(e)}</option>`).join('')}
@@ -1345,8 +1494,8 @@
               </select>
             </div>
           </div>
-          <div class="panel" style="padding:10px;margin:0;background:rgba(9,14,22,.55)">
-            <div style="font-size:13px;font-weight:800;color:#ffd859;margin-bottom:6px">💠 核心石版鑲嵌（最多 3 格 · 魔王石版殿堂掉落）</div>
+          <div class="sub-well" style="margin:0">
+            <div style="font-size:13px;font-weight:900;color:var(--cobalt-deep);margin-bottom:6px">💠 核心石版鑲嵌（最多 3 格 · 魔王石版殿堂掉落）</div>
             <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px">
               ${[0, 1, 2].map(si => `
                 <select data-tabslot="${si}">
@@ -1508,12 +1657,12 @@
             <h3>第 ${fl} 層守關強敵${isMilestone ? ' 🌟 里程碑層！' : ''}</h3>
             <span class="tiny">建議戰力：<b class="gold-txt">${fmt(floorPow)}</b></span>
           </div>
-          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:12px">
-            <img src="${bu.gif}" style="width:180px;height:120px;object-fit:contain;background:rgba(9,14,22,.6);border-radius:10px;border:1px solid var(--border-hi)">
-            <div style="flex:1;min-width:200px">
-              <div style="font-size:16px;font-weight:900;color:#ffd859">${bu.name} ${attrChipHtml(bu.attr)}</div>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px">
+            <img src="${bu.gif}" style="width:165px;height:112px;object-fit:contain;background:var(--surface-portrait);border-radius:4px 10px 4px 10px;border:1.5px solid var(--border-blue)">
+            <div style="flex:1;min-width:180px">
+              <div style="font-size:15.5px;font-weight:900;color:var(--cobalt-deep)">${bu.name} ${attrChipHtml(bu.attr)}</div>
               <div class="muted" style="margin:4px 0">護衛機體：${m1.name}、${m2.name}</div>
-              <div class="tiny" style="color:#34d399">通關獎勵：💎 ${isMilestone ? 300 : 80} 鑽石 + ${fmt(1500 * fl)} 金幣 + ${isMilestone ? '刻印石×2 + 技能晶片×2' : '覺醒石×2'}${fl % 15 === 0 ? ' + 🌟UR確定券×1' : ''}</div>
+              <div class="tiny" style="color:#047857;font-weight:800">通關獎勵：💎 ${isMilestone ? 300 : 80} 鑽石 + ${fmt(1500 * fl)} 金幣 + ${isMilestone ? '刻印石×2 + 技能晶片×2' : '覺醒石×2'}${fl % 15 === 0 ? ' + 🌟UR確定券×1' : ''}</div>
             </div>
           </div>
           <button class="btn boss-go block" id="btnStartTower" ${fl > 100 ? 'disabled' : ''}>${fl > 100 ? '🏆 全 100 層完全制霸！' : `⚔️ 挑戰試煉塔第 ${fl} 層（不消耗體力）`}</button>
@@ -1565,7 +1714,7 @@
                 <div class="info">
                   <div class="title">${rv.tierLbl} · ${rv.name}（戰力 ${fmt(rv.power)}）</div>
                   <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap">
-                    ${rv.team.map(id => `<img src="${window.UNITS[id].thumb}" title="${window.UNITS[id].name}" style="width:38px;height:38px;background:#0d1522;border-radius:6px;border:1px solid var(--border-steel)">`).join('')}
+                    ${rv.team.map(id => `<img src="${window.UNITS[id].thumb}" title="${window.UNITS[id].name}" style="width:38px;height:38px;object-fit:contain;background:var(--surface-portrait);border-radius:4px;border:1px solid var(--border-steel);padding:1px">`).join('')}
                   </div>
                 </div>
                 <button class="btn sm red" data-rival="${i}">⚔️ 開戰 (+${Math.round(lg.medalWin * rv.medalBonus)}勳章)</button>
@@ -1620,7 +1769,7 @@
       if(!Array.isArray(S.abyssSquadA))S.abyssSquadA=[...(S.squad||[])]; while(S.abyssSquadA.length<5)S.abyssSquadA.push(null); if(!Array.isArray(S.abyssSquad))S.abyssSquad=[null,null,null,null,null]; const teamA=S.abyssSquadA.filter(valid), teamB=S.abyssSquad.filter(valid);
       body.innerHTML=`<div class="panel"><div class="panel-head"><h3>🌌 深淵模式 — 第 ${fl} 層</h3><span class="badge UR">建議總戰力 ${fmt(pow)}</span></div>
       <div class="muted">雙小隊挑戰：深淵A隊＋深淵B隊共 10 台同時出戰，兩隊都係獨立編隊（唔跟巡邏隊），兩隊隊長技同時生效。本層隨機指定屬性：<b>${S.abyssAttrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('／')}</b>，只有符合任一指定屬性的機體可出戰（LR 雙屬性任一符合即可）。</div>
-      <div style="display:flex;gap:12px;align-items:center;margin:10px 0"><img src="${bu.gif}" style="width:170px;height:115px;object-fit:contain;background:rgba(9,14,22,.6);border-radius:10px"><div><b style="color:#ffd859">深淵守關：${bu.name}</b><div class="tiny">通關獎勵：鑽石 ${250+fl*40}、金幣 ${fmt(80000*fl)}、UR素材核心×${2+Math.floor(fl/3)}，每5層掉落 UR/LR 輔助零件</div><div class="tiny">目前可出戰：A隊 ${teamA.length}/5 · B隊 ${teamB.length}/5</div></div></div>
+      <div style="display:flex;gap:12px;align-items:center;margin:10px 0"><img src="${bu.gif}" style="width:155px;height:106px;object-fit:contain;background:var(--surface-portrait);border-radius:4px 10px 4px 10px;border:1.5px solid var(--border-blue)"><div><b style="color:var(--cobalt-deep);font-size:14px">深淵守關：${bu.name}</b><div class="tiny">通關獎勵：鑽石 ${250+fl*40}、金幣 ${fmt(80000*fl)}、UR素材核心×${2+Math.floor(fl/3)}，每5層掉落 UR/LR 輔助零件</div><div class="tiny">目前可出戰：A隊 ${teamA.length}/5 · B隊 ${teamB.length}/5</div></div></div>
       <div class="tiny" style="margin-bottom:5px"><b>A隊編隊（獨立編隊，點格位後到機體養成點「編入深淵A隊」）</b></div><div class="squad-grid" id="abyssSquadGridA"></div>
       <div class="tiny" style="margin:8px 0 5px"><b>B隊編隊（獨立編隊，點格位後到機體養成點「編入深淵B隊」）</b></div><div class="squad-grid" id="abyssSquadGrid"></div>
       <div class="btn-row" style="margin-top:10px"><button class="btn sm blue" id="btnAbyssAutoA">✨ 依指定屬性自動編A隊</button><button class="btn sm blue" id="btnAbyssAuto">✨ 依指定屬性自動編B隊</button><button class="btn sm ghost" id="btnAbyssReroll">🎲 重抽本層屬性（100鑽）</button></div>
@@ -2054,7 +2203,7 @@
       body.innerHTML = `
         <div class="list-stack">
           ${!S.rerollClaimed ? `
-            <div class="panel" style="border-color:#ffd859;background:linear-gradient(135deg,rgba(245,179,1,.18),rgba(17,25,38,.95))">
+            <div class="sub-well accent-gold" style="margin:0">
               <div class="panel-head">
                 <h3>🌟 開服限定：無限重抽 10 連轉蛋（免費・必出 SSR/UR！）</h3>
                 <span class="badge UR">未領取</span>
@@ -2125,9 +2274,9 @@
               const done = S.loginDays >= lr.day;
               const next = S.loginDays + 1 === lr.day;
               return `
-                <div style="background:${done ? 'rgba(16,185,129,.16)' : next ? 'rgba(245,179,1,.18)' : 'rgba(9,14,22,.65)'};border:1px solid ${done ? '#10b981' : next ? '#f5b301' : 'var(--border-steel)'};border-radius:8px;padding:6px;text-align:center">
-                  <div class="tiny">Day ${lr.day} ${done ? '✅' : ''}</div>
-                  <div style="font-size:11px;font-weight:800;margin-top:2px;color:${next ? '#ffd859' : '#f1f5f9'}">${lr.label}</div>
+                <div style="background:${done ? '#ecfdf5' : next ? '#eff6ff' : '#f8fbff'};border:1.5px solid ${done ? '#10b981' : next ? '#2563eb' : 'var(--border-steel)'};border-radius:3px 8px 3px 8px;padding:6px;text-align:center">
+                  <div class="tiny" style="font-weight:800">Day ${lr.day} ${done ? '✅' : ''}</div>
+                  <div style="font-size:11px;font-weight:900;margin-top:2px;color:${next ? 'var(--cobalt)' : done ? '#047857' : 'var(--text-main)'}">${lr.label}</div>
                 </div>`;
             }).join('')}
           </div>
@@ -2396,7 +2545,7 @@
         <div class="muted" style="margin-bottom:10px">
           指揮官歡迎歸隊！您離開了 <b>${mins} 分鐘</b>（最高累計 12 小時），您的小隊在【${a.name}】持續自動巡邏並帶回以下戰利品：
         </div>
-        <div class="panel" style="border-color:#10b981;color:#34d399;font-weight:800">${got}</div>
+        <div class="sub-well accent-green" style="color:#047857;font-weight:900">${got}</div>
         <button class="btn green block" id="btnAckOffline">收下離線收益！</button>
       `);
       $('btnAckOffline').onclick = closeInfoModal;
@@ -2521,7 +2670,7 @@
     };
 
     $('btnTapAtk').onclick = () => doPatrolAttack(true);
-    $('patrolStage').onclick = () => doPatrolAttack(true);
+    $('patrolStage').onclick = e => doPatrolAttack(true, e);
     $('btnChallengeAreaBoss').onclick = challengeAreaBoss;
     $('chkAutoPatrol').onchange = e => {
       S.autoPatrol = e.target.checked;

@@ -525,6 +525,8 @@ window.CommandBattle = (function () {
     state.lastAction = {
       actor,
       skillName,
+      cmdNum: slot,
+      skillType: skillTypeKey || 'basic',
       gif: actor.gif,
       effects,
       ts: Date.now(),

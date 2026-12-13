@@ -5,15 +5,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="SD高達地城＋">
   <title>SD高達地城＋｜掛機點擊 × 指令戰鬥 × 深度養成 RPG</title>
-  <meta name="description" content="參考《怪物地城＋》完整玩法打造的高達地城離線頁遊：188 台高清優化高達 GIF、5屬性相性、掛機連打、ATB指令頭目戰、進化、技能支援繼承、裝備鍛造、石版、試煉巨塔與競技場。">
+  <meta name="description" content="參考《怪物地城＋》完整玩法打造的高達地城離線頁遊：188 台高清優化高達動畫、5屬性相性、掛機連打、ATB指令頭目戰、進化、技能支援繼承、裝備鍛造、石版、試煉巨塔與競技場。">
   <link rel="manifest" href="manifest.json">
   <link rel="icon" href="assets/thumbs/017.webp" type="image/webp">
   <link rel="apple-touch-icon" href="assets/thumbs/017.webp">
-  <meta name="theme-color" content="#0b111a">
-  <link rel="stylesheet" href="css/style.css?v=20261213-skillfix-a">
+  <meta name="theme-color" content="#ebf2fc">
+  <link rel="stylesheet" href="css/style.css?v=20261213-eternal-v1">
 </head>
 <body>
 <div id="app">
@@ -39,11 +39,11 @@
         </div>
       </div>
     </div>
-    <!-- Shown automatically on mobile if embedded inside Hugging Face Space iframe -->
+    <!-- Shown automatically on mobile if embedded inside an iframe -->
     <div class="iframe-fs-bar" id="iframeFsBar" style="display:none">
-      <span>📱 偵測到內嵌視窗，點此開啟真正全螢幕遊玩</span>
+      <span>📱 偵測到內嵌視窗，點此開啟獨立全螢幕遊玩</span>
       <div style="display:flex;gap:5px">
-        <a class="btn xs" id="btnOpenStandalone" href="https://sakuraangelbap-sd-gundam-dungeon-plus.hf.space/" target="_blank" rel="noopener" style="text-decoration:none">⛶ 全螢幕開啟</a>
+        <a class="btn xs" id="btnOpenStandalone" href="https://sakuraangelbap.github.io/sd-gundam-dungeon-plus/" target="_blank" rel="noopener" style="text-decoration:none">⛶ 全螢幕開啟</a>
         <button class="btn xs ghost" id="btnDismissIframeBar">✕</button>
       </div>
     </div>
@@ -120,6 +120,7 @@
               <div class="bar"><div class="bar-fill enemy" id="enemyHpBar" style="width:100%"></div></div>
               <div class="bar sm" style="margin-top:3px"><div class="bar-fill fever" id="feverBar" style="width:0%"></div></div>
             </div>
+            <div id="vfxLayer"></div>
             <div id="dmgLayer"></div>
           </div>
 
@@ -372,10 +373,10 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="js/data_units.js?v=20261213-skillfix-a"></script>
-<script src="js/data_game.js?v=20261213-skillfix-a"></script>
-<script src="js/engine_growth.js?v=20261213-skillfix-a"></script>
-<script src="js/engine_battle.js?v=20261213-skillfix-a"></script>
-<script src="js/app.js?v=20261213-skillfix-a"></script>
+<script src="js/data_units.js?v=20261213-eternal-v1"></script>
+<script src="js/data_game.js?v=20261213-eternal-v1"></script>
+<script src="js/engine_growth.js?v=20261213-eternal-v1"></script>
+<script src="js/engine_battle.js?v=20261213-eternal-v1"></script>
+<script src="js/app.js?v=20261213-eternal-v1"></script>
 </body>
 </html>
