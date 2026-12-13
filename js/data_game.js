@@ -169,11 +169,11 @@ window.SPECIAL_DUNGEONS = [
   ,{
     id:'equip_extreme',name:'裝備極難關・屬性輔助零件工廠',desc:'極難挑戰！掉落只可裝備於 UR／LR 機體的「屬性輔助零件」，同屬性裝備時效果 ×1.5。',bg:'assets/img/bg_cyber_rift.webp',stamina:20,
     tiers:[
-      {lv:1,name:'極難・紅蓮零件爐',bossId:180,minions:[110,176],power:851200,auxAttr:'fire',auxRarity:'SR',rewards:{gold:120000,matUR:2}},
-      {lv:2,name:'極難・蒼流零件爐',bossId:187,minions:[179,92],power:1097600,auxAttr:'water',auxRarity:'SR',rewards:{gold:180000,matUR:3}},
-      {lv:3,name:'極難・翠風零件爐',bossId:183,minions:[178,185],power:1433600,auxAttr:'wind',auxRarity:'UR',rewards:{gold:260000,matUR:4}},
-      {lv:4,name:'極難・聖光零件爐',bossId:175,minions:[122,128],power:1881600,auxAttr:'light',auxRarity:'UR',rewards:{gold:380000,matUR:5}},
-      {lv:5,name:'極難・深淵零件爐',bossId:184,minions:[177,123],power:2464000,auxAttr:'dark',auxRarity:'LR',rewards:{gold:560000,matUR:7,engraveStone:2}},
+      {lv:1,name:'極難・紅蓮零件爐',bossId:180,minions:[110,176],power:851200,auxAttr:'fire',auxRarity:'UR',auxLRChance:0.25,rewards:{gold:120000,matUR:2}},
+      {lv:2,name:'極難・蒼流零件爐',bossId:187,minions:[179,92],power:1097600,auxAttr:'water',auxRarity:'UR',auxLRChance:0.25,rewards:{gold:180000,matUR:3}},
+      {lv:3,name:'極難・翠風零件爐',bossId:183,minions:[178,185],power:1433600,auxAttr:'wind',auxRarity:'UR',auxLRChance:0.25,rewards:{gold:260000,matUR:4}},
+      {lv:4,name:'極難・聖光零件爐',bossId:175,minions:[122,128],power:1881600,auxAttr:'light',auxRarity:'UR',auxLRChance:0.25,rewards:{gold:380000,matUR:5}},
+      {lv:5,name:'極難・深淵零件爐',bossId:184,minions:[177,123],power:2464000,auxAttr:'dark',auxRarity:'UR',auxLRChance:0.5,rewards:{gold:560000,matUR:7,engraveStone:2}},
       {lv:6,name:'極難・創世零件核心',bossId:139,minions:[99,183],power:3248000,auxAttr:'random',auxRarity:'LR',rewards:{gold:850000,matUR:10,engraveStone:3}},
     ]
   }
