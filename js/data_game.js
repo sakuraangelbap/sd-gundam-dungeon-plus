@@ -195,6 +195,7 @@ window.EQUIP_RARITIES = {
   R:  { name: 'R',  color: '#60a5fa', mult: 1.6,  subCount: 2, shardYield: 5,  costMat: 'matR' },
   SR: { name: 'SR', color: '#34d399', mult: 2.5,  subCount: 2, shardYield: 12, costMat: 'matSR' },
   UR: { name: 'UR', color: '#fbbf24', mult: 4.0,  subCount: 3, shardYield: 30, costMat: 'matUR' },
+  LR: { name: 'LR', color: '#e879f9', mult: 5.6,  subCount: 4, shardYield: 60, costMat: 'matUR' },
 };
 
 window.STAT_LABELS = {
