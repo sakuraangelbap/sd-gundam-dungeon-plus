@@ -1206,7 +1206,7 @@
         <div class="list-stack">
           <div class="item-row">
             <div class="info">
-              <div class="title">👑 隊長技能：${(own&&S.owned[uid].lr&&u.lrLeaderText)?u.lrLeaderText:u.leaderText}</div>
+              <div class="title">👑 隊長技能：${(o.lr&&u.lrLeaderText)?u.lrLeaderText:u.leaderText}</div>
               <div class="desc">編入出擊小隊「第 1 格」時自動發動</div>
             </div>
           </div>
