@@ -2653,53 +2653,59 @@
     };
 
 
-    // ---- BGM via official YouTube embeds (streamed, not copied) ----
+    // ---- BGM: original MIDI-style synth loops (WebAudio, no window) ----
     const BGM_TRACKS=[
-      {id:'sNZu7ofxnyU',name:'G Generation ETERNAL · Home / Lobby'},
-      {id:'dxZSa66rfjY',name:'FREEDOM (Instrumental) — 西川貴教'},
-      {id:'eTDLY0B7z_0',name:'JUST COMMUNICATION (Instrumental) — TWO-MIX'},
+      {id:'lobby',name:'母艦大堂（原創 MIDI 風）',bpm:96,wave:'triangle',
+       chords:[[57,61,64],[53,57,60],[55,59,62],[52,56,59]],
+       mel:[69,0,72,76,74,72,69,0,65,0,69,72,71,69,67,64]},
+      {id:'hero',name:'自由出擊（原創 MIDI 風）',bpm:132,wave:'square',
+       chords:[[50,54,57],[47,50,54],[48,52,55],[45,49,52]],
+       mel:[74,0,74,78,81,0,78,74,71,0,74,79,78,74,71,69]},
+      {id:'wing',name:'通訊頻道（原創 MIDI 風）',bpm:148,wave:'sawtooth',
+       chords:[[52,56,59],[49,52,56],[50,54,57],[47,51,54]],
+       mel:[76,0,79,76,83,0,79,76,74,0,78,74,81,78,74,71]},
     ];
-    let bgmPlayer=null,bgmMode=localStorage.getItem('sdg_bgm_mode')||'off',bgmCur=null;
-    function bgmEnsureBox(){
-      let box=$('bgmBox');
-      if(!box){box=document.createElement('div');box.id='bgmBox';
-        box.style.cssText='position:fixed;right:10px;bottom:76px;z-index:900;width:200px;background:rgba(10,18,32,.92);border:1px solid rgba(125,211,252,.5);border-radius:12px;padding:6px;display:none';
-        box.innerHTML='<div id="bgmTitle" style="font-size:11px;color:#bae6fd;font-weight:700;margin:2px 2px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div><div id="bgmFrame"></div><div style="display:flex;gap:5px;margin-top:5px"><button class="btn sm" id="bgmNext" style="flex:1">⏭ 下一首</button><button class="btn sm ghost" id="bgmStop" style="flex:1">⏹ 停止</button></div>';
-        document.body.appendChild(box);
-        $('bgmStop').onclick=()=>bgmSetMode('off');
-        $('bgmNext').onclick=()=>bgmPlay(bgmMode==='random'?null:bgmCur);
-      }
-      return box;
+    let bgmCtx=null,bgmTimer=null,bgmMode=localStorage.getItem('sdg_bgm_mode2')||'off',bgmCur=null,bgmStep=0;
+    const mf=m=>440*Math.pow(2,(m-69)/12);
+    function bgmNote(freq,t,dur,wave,vol){
+      const o=bgmCtx.createOscillator(),g=bgmCtx.createGain();
+      o.type=wave;o.frequency.value=freq;
+      g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
+      o.connect(g).connect(bgmCtx.destination);o.start(t);o.stop(t+dur+0.02);
     }
-    function bgmPlay(trackId){
-      const box=bgmEnsureBox();box.style.display='block';
-      let t=BGM_TRACKS.find(x=>x.id===trackId);
-      if(!t){const pool=BGM_TRACKS.filter(x=>x.id!==bgmCur);t=pool[Math.floor(Math.random()*pool.length)]||BGM_TRACKS[0];}
-      bgmCur=t.id;$('bgmTitle').textContent='🎵 '+t.name;
-      const start=()=>{
-        if(bgmPlayer&&bgmPlayer.loadVideoById){bgmPlayer.loadVideoById(t.id);return;}
-        bgmPlayer=new YT.Player('bgmFrame',{width:'100%',height:'112',videoId:t.id,
-          playerVars:{autoplay:1,controls:1,rel:0,playsinline:1},
-          events:{onReady:e=>{e.target.setVolume(45);e.target.playVideo();},
-                  onStateChange:e=>{if(e.data===YT.PlayerState.ENDED)bgmPlay(bgmMode==='random'?null:bgmCur);}}});
-      };
-      if(window.YT&&window.YT.Player)start();
-      else{window.onYouTubeIframeAPIReady=start;
-        if(!document.querySelector('script[src*="youtube.com/iframe_api"]')){
-          const sc=document.createElement('script');sc.src='https://www.youtube.com/iframe_api';document.head.appendChild(sc);}}
+    function bgmStop(){if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;}}
+    function bgmPlay(track){
+      bgmStop();
+      if(!bgmCtx)bgmCtx=new (window.AudioContext||window.webkitAudioContext)();
+      if(bgmCtx.state==='suspended')bgmCtx.resume();
+      bgmCur=track;bgmStep=0;
+      const spb=60/track.bpm/2;let nextT=bgmCtx.currentTime+0.06;
+      bgmTimer=setInterval(()=>{
+        while(nextT<bgmCtx.currentTime+0.25){
+          const bar=Math.floor(bgmStep/16)%4,st=bgmStep%16,ch=track.chords[bar];
+          if(st%4===0)ch.forEach(n=>bgmNote(mf(n-12),nextT,spb*3.8,'triangle',0.05));
+          if(st%2===0)bgmNote(mf(ch[0]-24),nextT,spb*1.8,'sine',0.09);
+          const m=track.mel[st];if(m)bgmNote(mf(m),nextT,spb*0.95,track.wave,0.045);
+          if(st%4===2)bgmNote(mf(ch[1]+12),nextT,spb*0.5,'square',0.018);
+          nextT+=spb;bgmStep++;
+          if(bgmStep>=64){bgmStep=0;
+            if(bgmMode==='random'){const pool=BGM_TRACKS.filter(x=>x!==bgmCur);
+              const nx=pool[Math.floor(Math.random()*pool.length)];
+              setTimeout(()=>{if(bgmMode==='random')bgmPlay(nx);},Math.max(0,(nextT-bgmCtx.currentTime)*1000));}}
+        }
+      },90);
     }
     function bgmSetMode(mode){
-      bgmMode=mode;localStorage.setItem('sdg_bgm_mode',mode);
-      if(mode==='off'){const b=$('bgmBox');if(b)b.style.display='none';
-        if(bgmPlayer&&bgmPlayer.stopVideo)bgmPlayer.stopVideo();toast('🎵 背景音樂已關閉');return;}
-      bgmPlay(mode==='random'?null:mode);
-      toast(mode==='random'?'🎵 隨機播放背景音樂':'🎵 播放：'+(BGM_TRACKS.find(x=>x.id===mode)||{}).name);
+      bgmMode=mode;localStorage.setItem('sdg_bgm_mode2',mode);
+      if(mode==='off'){bgmStop();toast('🎵 背景音樂已關閉');return;}
+      const t=mode==='random'?BGM_TRACKS[Math.floor(Math.random()*3)]:BGM_TRACKS.find(x=>x.id===mode);
+      bgmPlay(t);toast('🎵 '+(mode==='random'?'隨機播放：':'播放：')+t.name);
     }
     $('btnBgm').onclick=()=>{
       const opts=[['off','⏹ 關閉背景音樂'],['random','🔀 隨機播放三首'],...BGM_TRACKS.map(t=>[t.id,'🎵 '+t.name])];
-      openInfoModal('🎵 背景音樂（YouTube 串流播放）',
+      openInfoModal('🎵 背景音樂（原創 MIDI 風合成）',
         '<div class="list-stack">'+opts.map(([v,n])=>`<button class="btn ${bgmMode===v?'':'ghost'}" data-bgm="${v}" style="text-align:left">${bgmMode===v?'▶ ':''}${n}</button>`).join('')+
-        '<div class="tiny">音樂經 YouTube 官方播放器串流，需要網絡；播放器會顯示喺右下角，可隨時下一首／停止。瀏覽器唔容許自動播放，所以每次開遊戲要撳一次 🎵 先開始。</div></div>');
+        '<div class="tiny">三首原創 MIDI 風循環曲（大堂／出擊／高速通訊感），遊戲內即時合成播放，冇窗口、唔擋按鍵、離線都播到。隨機模式每首播完自動抽下一首。</div></div>');
       document.querySelectorAll('[data-bgm]').forEach(b=>b.onclick=()=>{bgmSetMode(b.dataset.bgm);$('infoModal').classList.remove('open');});
     };
 
