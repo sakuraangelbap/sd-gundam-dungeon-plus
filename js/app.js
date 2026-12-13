@@ -2653,62 +2653,6 @@
     };
 
 
-    // ---- BGM: original MIDI-style synth loops (WebAudio, no window) ----
-    const BGM_TRACKS=[
-      {id:'lobby',name:'母艦大堂（原創 MIDI 風）',bpm:96,wave:'triangle',
-       chords:[[57,61,64],[53,57,60],[55,59,62],[52,56,59]],
-       mel:[69,0,72,76,74,72,69,0,65,0,69,72,71,69,67,64]},
-      {id:'hero',name:'自由出擊（原創 MIDI 風）',bpm:132,wave:'square',
-       chords:[[50,54,57],[47,50,54],[48,52,55],[45,49,52]],
-       mel:[74,0,74,78,81,0,78,74,71,0,74,79,78,74,71,69]},
-      {id:'wing',name:'通訊頻道（原創 MIDI 風）',bpm:148,wave:'sawtooth',
-       chords:[[52,56,59],[49,52,56],[50,54,57],[47,51,54]],
-       mel:[76,0,79,76,83,0,79,76,74,0,78,74,81,78,74,71]},
-    ];
-    let bgmCtx=null,bgmTimer=null,bgmMode=localStorage.getItem('sdg_bgm_mode2')||'off',bgmCur=null,bgmStep=0;
-    const mf=m=>440*Math.pow(2,(m-69)/12);
-    function bgmNote(freq,t,dur,wave,vol){
-      const o=bgmCtx.createOscillator(),g=bgmCtx.createGain();
-      o.type=wave;o.frequency.value=freq;
-      g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.001,t+dur);
-      o.connect(g).connect(bgmCtx.destination);o.start(t);o.stop(t+dur+0.02);
-    }
-    function bgmStop(){if(bgmTimer){clearInterval(bgmTimer);bgmTimer=null;}}
-    function bgmPlay(track){
-      bgmStop();
-      if(!bgmCtx)bgmCtx=new (window.AudioContext||window.webkitAudioContext)();
-      if(bgmCtx.state==='suspended')bgmCtx.resume();
-      bgmCur=track;bgmStep=0;
-      const spb=60/track.bpm/2;let nextT=bgmCtx.currentTime+0.06;
-      bgmTimer=setInterval(()=>{
-        while(nextT<bgmCtx.currentTime+0.25){
-          const bar=Math.floor(bgmStep/16)%4,st=bgmStep%16,ch=track.chords[bar];
-          if(st%4===0)ch.forEach(n=>bgmNote(mf(n-12),nextT,spb*3.8,'triangle',0.05));
-          if(st%2===0)bgmNote(mf(ch[0]-24),nextT,spb*1.8,'sine',0.09);
-          const m=track.mel[st];if(m)bgmNote(mf(m),nextT,spb*0.95,track.wave,0.045);
-          if(st%4===2)bgmNote(mf(ch[1]+12),nextT,spb*0.5,'square',0.018);
-          nextT+=spb;bgmStep++;
-          if(bgmStep>=64){bgmStep=0;
-            if(bgmMode==='random'){const pool=BGM_TRACKS.filter(x=>x!==bgmCur);
-              const nx=pool[Math.floor(Math.random()*pool.length)];
-              setTimeout(()=>{if(bgmMode==='random')bgmPlay(nx);},Math.max(0,(nextT-bgmCtx.currentTime)*1000));}}
-        }
-      },90);
-    }
-    function bgmSetMode(mode){
-      bgmMode=mode;localStorage.setItem('sdg_bgm_mode2',mode);
-      if(mode==='off'){bgmStop();toast('🎵 背景音樂已關閉');return;}
-      const t=mode==='random'?BGM_TRACKS[Math.floor(Math.random()*3)]:BGM_TRACKS.find(x=>x.id===mode);
-      bgmPlay(t);toast('🎵 '+(mode==='random'?'隨機播放：':'播放：')+t.name);
-    }
-    $('btnBgm').onclick=()=>{
-      const opts=[['off','⏹ 關閉背景音樂'],['random','🔀 隨機播放三首'],...BGM_TRACKS.map(t=>[t.id,'🎵 '+t.name])];
-      openInfoModal('🎵 背景音樂（原創 MIDI 風合成）',
-        '<div class="list-stack">'+opts.map(([v,n])=>`<button class="btn ${bgmMode===v?'':'ghost'}" data-bgm="${v}" style="text-align:left">${bgmMode===v?'▶ ':''}${n}</button>`).join('')+
-        '<div class="tiny">三首原創 MIDI 風循環曲（大堂／出擊／高速通訊感），遊戲內即時合成播放，冇窗口、唔擋按鍵、離線都播到。隨機模式每首播完自動抽下一首。</div></div>');
-      document.querySelectorAll('[data-bgm]').forEach(b=>b.onclick=()=>{bgmSetMode(b.dataset.bgm);$('infoModal').classList.remove('open');});
-    };
-
     $('btnMute').onclick = () => {
       const m = !window.SFX.isMuted();
       window.SFX.setMuted(m);
