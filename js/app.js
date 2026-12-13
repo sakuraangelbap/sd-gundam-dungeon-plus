@@ -15,7 +15,7 @@
   let dungeonTab = 'special';
   let forgeTab = 'craft';
   let gachaTab = 'banners';
-  let arenaMode = 5; let arenaDiff='normal'; let selAbyssSlot=0;
+  let arenaMode = 5; let arenaDiff='normal'; let selAbyssSlot=0; let selAbyssSlotA=0;
   let arenaRivals = [];
   let rerollDraft = null;
   let rerollCount = 0;
@@ -87,7 +87,7 @@
       arenaPts: 100,
       arenaDailyDate: '',
       raidIdx: 0,
-      raidHp: window.RAID_BOSSES[0].hp, abyssFloor:1, lubeWeek:'', lubeBought:{}, abyssSquad:[null,null,null,null,null], abyssAttrs:null, auxParts:[],
+      raidHp: window.RAID_BOSSES[0].hp, abyssFloor:1, lubeWeek:'', lubeBought:{}, abyssSquad:[null,null,null,null,null], abyssSquadA:[null,null,null,null,null], abyssAttrs:null, auxParts:[],
       rerollClaimed: false,
       loginDays: 0,
       loginLastDate: '',
@@ -112,6 +112,7 @@
     starterIds.forEach(id => { st.owned[id] = window.Growth.defaultOwned(id); });
     st.squad = [...starterIds];
     st.raidSquad = [...starterIds];
+    st.abyssSquadA = [...starterIds];
     return st;
   }
 
@@ -171,7 +172,7 @@
     if (!s.squad.some(x => x !== null)) {
       Object.keys(owned).slice(0, 5).forEach((id, i) => s.squad[i] = Number(id));
     }
-    s.raidSquad = normSq(raw.raidSquad && raw.raidSquad.some(x => x !== null) ? raw.raidSquad : s.squad); s.abyssSquad=normSq(raw.abyssSquad);
+    s.raidSquad = normSq(raw.raidSquad && raw.raidSquad.some(x => x !== null) ? raw.raidSquad : s.squad); s.abyssSquad=normSq(raw.abyssSquad); s.abyssSquadA=Array.isArray(raw.abyssSquadA)?normSq(raw.abyssSquadA):normSq(s.squad);
     return s;
   }
 
@@ -1081,7 +1082,7 @@
     `;
 
     $('btnDeployPatrol').textContent = `編入巡邏隊(第${selPatrolSlot + 1}格)`;
-    $('btnDeployRaid').textContent = `編入Raid隊(第${selRaidSlot + 1}格)`; if($('btnDeployAbyss'))$('btnDeployAbyss').textContent=`編入深淵B隊(第${selAbyssSlot+1}格)`;
+    $('btnDeployRaid').textContent = `編入Raid隊(第${selRaidSlot + 1}格)`; if($('btnDeployAbyss'))$('btnDeployAbyss').textContent=`編入深淵B隊(第${selAbyssSlot+1}格)`; if($('btnDeployAbyssA'))$('btnDeployAbyssA').textContent=`編入深淵A隊(第${selAbyssSlotA+1}格)`;
 
     document.querySelectorAll('#growthSubtabs button').forEach(b => b.classList.toggle('on', b.dataset.gt === growthTab));
     const body = $('growthTabBody');
@@ -1616,15 +1617,19 @@
       const bossPool=window.UNITS.filter(u=>u.rarity==='UR');
       const bu=bossPool[(fl*11)%bossPool.length];
       const valid=id=>id!==null&&S.owned[id]&&window.Growth.unitAttrs(id,S).some(a=>S.abyssAttrs.includes(a));
-      const teamA=S.squad.filter(valid), teamB=(S.abyssSquad||[]).filter(valid);
+      if(!Array.isArray(S.abyssSquadA))S.abyssSquadA=[...(S.squad||[])]; while(S.abyssSquadA.length<5)S.abyssSquadA.push(null); if(!Array.isArray(S.abyssSquad))S.abyssSquad=[null,null,null,null,null]; const teamA=S.abyssSquadA.filter(valid), teamB=S.abyssSquad.filter(valid);
       body.innerHTML=`<div class="panel"><div class="panel-head"><h3>🌌 深淵模式 — 第 ${fl} 層</h3><span class="badge UR">建議總戰力 ${fmt(pow)}</span></div>
-      <div class="muted">雙小隊挑戰：巡邏小隊（A隊）＋深淵小隊（B隊）共 10 台同時出戰，兩隊隊長技同時生效。本層隨機指定屬性：<b>${S.abyssAttrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('／')}</b>，只有符合任一指定屬性的機體可出戰（LR 雙屬性任一符合即可）。</div>
+      <div class="muted">雙小隊挑戰：深淵A隊＋深淵B隊共 10 台同時出戰，兩隊都係獨立編隊（唔跟巡邏隊），兩隊隊長技同時生效。本層隨機指定屬性：<b>${S.abyssAttrs.map(a=>window.ATTRS[a].icon+window.ATTRS[a].name).join('／')}</b>，只有符合任一指定屬性的機體可出戰（LR 雙屬性任一符合即可）。</div>
       <div style="display:flex;gap:12px;align-items:center;margin:10px 0"><img src="${bu.gif}" style="width:170px;height:115px;object-fit:contain;background:rgba(9,14,22,.6);border-radius:10px"><div><b style="color:#ffd859">深淵守關：${bu.name}</b><div class="tiny">通關獎勵：鑽石 ${250+fl*40}、金幣 ${fmt(80000*fl)}、UR素材核心×${2+Math.floor(fl/3)}，每5層掉落 UR/LR 輔助零件</div><div class="tiny">目前可出戰：A隊 ${teamA.length}/5 · B隊 ${teamB.length}/5</div></div></div>
-      <div class="tiny" style="margin-bottom:5px"><b>B隊編隊（點格位後到機體養成點「編入深淵B隊」）</b></div><div class="squad-grid" id="abyssSquadGrid"></div>
-      <div class="btn-row" style="margin-top:10px"><button class="btn sm blue" id="btnAbyssAuto">✨ 依指定屬性自動編B隊</button><button class="btn sm ghost" id="btnAbyssReroll">🎲 重抽本層屬性（100鑽）</button></div>
+      <div class="tiny" style="margin-bottom:5px"><b>A隊編隊（獨立編隊，點格位後到機體養成點「編入深淵A隊」）</b></div><div class="squad-grid" id="abyssSquadGridA"></div>
+      <div class="tiny" style="margin:8px 0 5px"><b>B隊編隊（獨立編隊，點格位後到機體養成點「編入深淵B隊」）</b></div><div class="squad-grid" id="abyssSquadGrid"></div>
+      <div class="btn-row" style="margin-top:10px"><button class="btn sm blue" id="btnAbyssAutoA">✨ 依指定屬性自動編A隊</button><button class="btn sm blue" id="btnAbyssAuto">✨ 依指定屬性自動編B隊</button><button class="btn sm ghost" id="btnAbyssReroll">🎲 重抽本層屬性（100鑽）</button></div>
       <button class="btn boss-go block" id="btnStartAbyss" style="margin-top:10px">🌌 雙小隊挑戰深淵第 ${fl} 層（體力 -15）</button></div>`;
+      renderSquadSlots('abyssSquadGridA',S.abyssSquadA,selAbyssSlotA,idx=>{selAbyssSlotA=idx;renderDungeonPage();},idx=>{S.abyssSquadA[idx]=null;saveState();renderDungeonPage();});
       renderSquadSlots('abyssSquadGrid',S.abyssSquad,selAbyssSlot,idx=>{selAbyssSlot=idx;renderDungeonPage();},idx=>{S.abyssSquad[idx]=null;saveState();renderDungeonPage();});
-      $('btnAbyssAuto').onclick=()=>{ const cand=Object.keys(S.owned).map(Number).filter(id=>valid(id)&&!S.squad.includes(id)).sort((a,b)=>window.Growth.calcUnitStats(b,S).power-window.Growth.calcUnitStats(a,S).power).slice(0,5); S.abyssSquad=[...cand]; while(S.abyssSquad.length<5)S.abyssSquad.push(null); saveState(); renderDungeonPage(); toast('已自動編入符合屬性的最強 B 隊'); };
+      const abyssAuto=(other)=>{ const cand=Object.keys(S.owned).map(Number).filter(id=>valid(id)&&!other.includes(id)).sort((a,b)=>window.Growth.calcUnitStats(b,S).power-window.Growth.calcUnitStats(a,S).power).slice(0,5); while(cand.length<5)cand.push(null); return cand; };
+      $('btnAbyssAutoA').onclick=()=>{ S.abyssSquadA=abyssAuto(S.abyssSquad); saveState(); renderDungeonPage(); toast('已自動編入符合屬性的最強 A 隊'); };
+      $('btnAbyssAuto').onclick=()=>{ S.abyssSquad=abyssAuto(S.abyssSquadA); saveState(); renderDungeonPage(); toast('已自動編入符合屬性的最強 B 隊'); };
       $('btnAbyssReroll').onclick=()=>{ if(S.dia<100){toast('鑽石不足');return;} S.dia-=100; S.abyssAttrs=null; saveState(); renderHud(); renderDungeonPage(); };
       $('btnStartAbyss').onclick=()=>{ if(S.stamina<15){toast('體力不足（需要15）');return;} if(teamA.length<1||teamB.length<1){toast('A隊與B隊都至少要有1台符合指定屬性的機體');return;} S.stamina-=15; saveState(); renderHud();
         const enemies=[{unitId:bu.id,power:pow*0.42,isBoss:true,name:`【深淵守關】${bu.name}`},...[0,1,2,3].map(i=>({unitId:bossPool[(fl*7+i*13)%bossPool.length].id,power:pow*0.16,isBoss:false}))];
@@ -2420,7 +2425,7 @@
     $('btnOpenRerollHero').onclick = openInfiniteRerollModal;
     if ($('btnOpenRerollMob')) $('btnOpenRerollMob').onclick = openInfiniteRerollModal;
     const showGuideModal = () => {
-      openInfoModal('📖 玩法說明', `<div class="list-stack"><div class="item-row"><div class="info"><div class="title">🎯 遊戲目標</div><div class="desc">巡邏掛機打怪收集金幣素材，開發扭蛋抽機體（共 188 台），培育 5 人小隊挑戰區域頭目，逐步開拓 7 個世界；後期挑戰深淵、試驗塔 100 層、Raid 與裝備極難關，養出 LR 機體與 LR 裝備。</div></div></div><div class="item-row"><div class="info"><div class="title">🚀 巡邏與世界</div><div class="desc">小隊自動戰鬥，點擊敵機連打加速並累積連擊／FEVER。討伐數集滿後挑戰區域頭目，勝出解鎖下一區；清完一個世界最後一區解鎖下一個世界（表世界→裏世界→第三至第七世界，建議戰力 72 萬至 1,672 萬）。離線收益最高累計 12 小時。</div></div></div><div class="item-row"><div class="info"><div class="title">🔥💧🌪️✨🌑 屬性相性</div><div class="desc">火克風、風克水、水克火；光暗互克。克制傷害 1.35×、被克 0.75×。進化 ★ 後打克制屬性會心率 +30%。LR 機體有雙屬性，攻防都取較有利相性。</div></div></div><div class="item-row"><div class="info"><div class="title">🛠️ 機體培育</div><div class="desc">升級（進化後 Lv.70、LR Lv.80）、能力 +值（上限 99＋潛能×10、LR 再 +20）、進化 ★（全能力 +28%）、潛能解放（重覆碎片／萬能核心）、覺醒、技能強化、同屬性技能支援繼承（支援機進化後繼承 50% +值）。</div></div></div><div class="item-row"><div class="info"><div class="title">🌈 LR 升格</div><div class="desc">圖鑑／機體頁有「可升LR」徽章嘅 10 部 UR（圖鑑篩選可一鍵列出）：進化 ★ 後消耗同機 UR 碎片 3 塊升 LR。LR 全能力 +18%、雙屬性、雙屬性隊長技＋全隊加成。所有 UR 重覆抽中自動變該機碎片，未開放 LR 嘅先儲起。</div></div></div><div class="item-row"><div class="info"><div class="title">✨ 星塵與潤滑油</div><div class="desc">R／SR／SSR 重覆碎片可轉星塵（+5／+15／+45），喺商店換潤滑油（R 10／SR 25／SSR 60 星塵，每週上限 20／12／6 支，星期一重置）。每支 +1 潤滑點（效果雙倍），上限 R+120／SR+100／SSR+80，養到極限可接近 UR 強度，但唔會超越 LR。</div></div></div><div class="item-row"><div class="info"><div class="title">⚔️ 裝備・石版・輔助零件</div><div class="desc">鍛造 N／R／SR／UR／LR 裝備（LR 需 12 UR 素材＋2 刻印石），強化、鍛鍊、滿等專用化。石版由魔王石版殿堂掉落（第 5 階掉 LR 石版）。LR 裝備／石板：UR／LR 直接可用；SSR／SR／R 進化＋潤滑點達上限 75%（60／75／90）解鎖。屬性輔助零件由裝備極難關掉落，只限 UR／LR，同屬性效果 ×1.5。</div></div></div><div class="item-row"><div class="info"><div class="title">🌌 深淵雙小隊</div><div class="desc">每層隨機指定 1–3 種屬性，只有該屬性機體可出戰；A 隊＋B 隊共 10 台，兩隊隊長技同時生效。可用自動編 B 隊，100 鑽重抽指定屬性。每 5 層掉輔助零件。</div></div></div><div class="item-row"><div class="info"><div class="title">🗼 試驗塔・🏟️ 競技場・🤝 Raid</div><div class="desc">試驗塔共 100 層，里程碑送 UR 確定券。競技場有標準／上級／極限／深淵 4 檔難度，難度越高獎勵越多。協力 Raid 共 10 隻 Boss，尾關為創世核心。</div></div></div><div class="item-row"><div class="info"><div class="title">🔩 裝備極難關</div><div class="desc">特殊地城 6 階，按屬性掉輔助零件（SR→UR→LR），係後期養成核心，建議戰力不足唔好硬打。</div></div></div><div class="item-row"><div class="info"><div class="title">💾 存檔與全螢幕</div><div class="desc">進度自動存喺瀏覽器，建議定期喺設定匯出 JSON 備份；更新後請閂晒舊分頁／主畫面舊版再開，避免舊版覆蓋進度。手機可「加入主畫面」全螢幕遊玩。</div></div></div></div>`);
+      openInfoModal('📖 玩法說明', `<div class="list-stack"><div class="item-row"><div class="info"><div class="title">🎯 遊戲目標</div><div class="desc">巡邏掛機打怪收集金幣素材，開發扭蛋抽機體（共 188 台），培育 5 人小隊挑戰區域頭目，逐步開拓 7 個世界；後期挑戰深淵、試驗塔 100 層、Raid 與裝備極難關，養出 LR 機體與 LR 裝備。</div></div></div><div class="item-row"><div class="info"><div class="title">🚀 巡邏與世界</div><div class="desc">小隊自動戰鬥，點擊敵機連打加速並累積連擊／FEVER。討伐數集滿後挑戰區域頭目，勝出解鎖下一區；清完一個世界最後一區解鎖下一個世界（表世界→裏世界→第三至第七世界，建議戰力 72 萬至 1,672 萬）。離線收益最高累計 12 小時。</div></div></div><div class="item-row"><div class="info"><div class="title">🔥💧🌪️✨🌑 屬性相性</div><div class="desc">火克風、風克水、水克火；光暗互克。克制傷害 1.35×、被克 0.75×。進化 ★ 後打克制屬性會心率 +30%。LR 機體有雙屬性，攻防都取較有利相性。</div></div></div><div class="item-row"><div class="info"><div class="title">🛠️ 機體培育</div><div class="desc">升級（進化後 Lv.70、LR Lv.80）、能力 +值（上限 99＋潛能×10、LR 再 +20）、進化 ★（全能力 +28%）、潛能解放（重覆碎片／萬能核心）、覺醒、技能強化、同屬性技能支援繼承（支援機進化後繼承 50% +值）。</div></div></div><div class="item-row"><div class="info"><div class="title">🌈 LR 升格</div><div class="desc">圖鑑／機體頁有「可升LR」徽章嘅 10 部 UR（圖鑑篩選可一鍵列出）：進化 ★ 後消耗同機 UR 碎片 3 塊升 LR。LR 全能力 +18%、雙屬性、雙屬性隊長技＋全隊加成。所有 UR 重覆抽中自動變該機碎片，未開放 LR 嘅先儲起。</div></div></div><div class="item-row"><div class="info"><div class="title">✨ 星塵與潤滑油</div><div class="desc">R／SR／SSR 重覆碎片可轉星塵（+5／+15／+45），喺商店換潤滑油（R 10／SR 25／SSR 60 星塵，每週上限 20／12／6 支，星期一重置）。每支 +1 潤滑點（效果雙倍），上限 R+120／SR+100／SSR+80，養到極限可接近 UR 強度，但唔會超越 LR。</div></div></div><div class="item-row"><div class="info"><div class="title">⚔️ 裝備・石版・輔助零件</div><div class="desc">鍛造 N／R／SR／UR／LR 裝備（LR 需 12 UR 素材＋2 刻印石），強化、鍛鍊、滿等專用化。石版由魔王石版殿堂掉落（第 5 階掉 LR 石版）。LR 裝備／石板：UR／LR 直接可用；SSR／SR／R 進化＋潤滑點達上限 75%（60／75／90）解鎖。屬性輔助零件由裝備極難關掉落，只限 UR／LR，同屬性效果 ×1.5。</div></div></div><div class="item-row"><div class="info"><div class="title">🌌 深淵雙小隊</div><div class="desc">每層隨機指定 1–3 種屬性，只有該屬性機體可出戰；A 隊＋B 隊共 10 台，兩隊都係獨立編隊（唔跟巡邏隊），兩隊隊長技同時生效。可用自動編 A／B 隊，100 鑽重抽指定屬性。每 5 層掉輔助零件。</div></div></div><div class="item-row"><div class="info"><div class="title">🗼 試驗塔・🏟️ 競技場・🤝 Raid</div><div class="desc">試驗塔共 100 層，里程碑送 UR 確定券。競技場有標準／上級／極限／深淵 4 檔難度，難度越高獎勵越多。協力 Raid 共 10 隻 Boss，尾關為創世核心。</div></div></div><div class="item-row"><div class="info"><div class="title">🔩 裝備極難關</div><div class="desc">特殊地城 6 階，按屬性掉輔助零件（SR→UR→LR），係後期養成核心，建議戰力不足唔好硬打。</div></div></div><div class="item-row"><div class="info"><div class="title">💾 存檔與全螢幕</div><div class="desc">進度自動存喺瀏覽器，建議定期喺設定匯出 JSON 備份；更新後請閂晒舊分頁／主畫面舊版再開，避免舊版覆蓋進度。手機可「加入主畫面」全螢幕遊玩。</div></div></div></div>`);
     };
     $('btnOfflineInfo').onclick = showGuideModal;
     if ($('btnMobInfo')) $('btnMobInfo').onclick = showGuideModal;
@@ -2544,7 +2549,8 @@
       toast(`🚀 【${window.UNITS[selUnitId].name}】已編入巡邏小隊第 ${selPatrolSlot + 1} 格！`);
       saveState(); renderUnitsPage(); renderHud();
     };
-    const deployAbyss=$('btnDeployAbyss'); if(deployAbyss)deployAbyss.onclick=()=>{ if(!S.abyssSquad)S.abyssSquad=[null,null,null,null,null]; S.abyssSquad[selAbyssSlot]=selUnitId; window.SFX.buff(); toast(`🌌 【${window.UNITS[selUnitId].name}】已編入深淵B隊第 ${selAbyssSlot+1} 格`); saveState(); };
+    const deployAbyssA=$('btnDeployAbyssA'); if(deployAbyssA)deployAbyssA.onclick=()=>{ if(!Array.isArray(S.abyssSquadA))S.abyssSquadA=[null,null,null,null,null]; const exA=S.abyssSquadA.indexOf(selUnitId); if(exA>=0)S.abyssSquadA[exA]=null; if(Array.isArray(S.abyssSquad)){const exB=S.abyssSquad.indexOf(selUnitId); if(exB>=0)S.abyssSquad[exB]=null;} S.abyssSquadA[selAbyssSlotA]=selUnitId; window.SFX.buff(); toast(`🌌 【${window.UNITS[selUnitId].name}】已編入深淵A隊第 ${selAbyssSlotA+1} 格`); saveState(); };
+    const deployAbyss=$('btnDeployAbyss'); if(deployAbyss)deployAbyss.onclick=()=>{ if(!Array.isArray(S.abyssSquad))S.abyssSquad=[null,null,null,null,null]; const exB=S.abyssSquad.indexOf(selUnitId); if(exB>=0)S.abyssSquad[exB]=null; if(Array.isArray(S.abyssSquadA)){const exA=S.abyssSquadA.indexOf(selUnitId); if(exA>=0)S.abyssSquadA[exA]=null;} S.abyssSquad[selAbyssSlot]=selUnitId; window.SFX.buff(); toast(`🌌 【${window.UNITS[selUnitId].name}】已編入深淵B隊第 ${selAbyssSlot+1} 格`); saveState(); };
     $('btnDeployRaid').onclick = () => {
       const existing = S.raidSquad.indexOf(selUnitId);
       if (existing >= 0) S.raidSquad[existing] = null;
