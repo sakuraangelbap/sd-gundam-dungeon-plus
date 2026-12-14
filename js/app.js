@@ -2653,6 +2653,8 @@
     };
 
 
+    $('btnBgm').onclick=()=>{const a=$('bgmAudio');a.volume=0.45;if(a.paused){a.play();$('btnBgm').textContent='🔊';toast('🎵 背景音樂播放中');}else{a.pause();$('btnBgm').textContent='🎵';toast('🎵 背景音樂已暫停');}};
+
     $('btnMute').onclick = () => {
       const m = !window.SFX.isMuted();
       window.SFX.setMuted(m);

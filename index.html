@@ -13,7 +13,7 @@
   <link rel="icon" href="assets/thumbs/017.webp" type="image/webp">
   <link rel="apple-touch-icon" href="assets/thumbs/017.webp">
   <meta name="theme-color" content="#ebf2fc">
-  <link rel="stylesheet" href="css/style.css?v=20261213-lrforge-fix">
+  <link rel="stylesheet" href="css/style.css?v=20261214-bgm">
 </head>
 <body>
 <div id="app">
@@ -35,6 +35,7 @@
         <div class="hud-actions">
           <button class="icon-btn" id="btnRefillSt" title="20鑽補滿體力">⚡</button>
           <button class="icon-btn" id="btnFullscreen" title="切換全螢幕遊玩">⛶</button>
+          <button class="icon-btn" id="btnBgm" title="背景音樂開關">🎵</button>
           <button class="icon-btn" id="btnMute" title="開關音效">🔊</button>
         </div>
       </div>
@@ -373,10 +374,11 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="js/data_units.js?v=20261213-lrforge-fix"></script>
-<script src="js/data_game.js?v=20261213-lrforge-fix"></script>
-<script src="js/engine_growth.js?v=20261213-lrforge-fix"></script>
-<script src="js/engine_battle.js?v=20261213-lrforge-fix"></script>
-<script src="js/app.js?v=20261213-lrforge-fix"></script>
+<script src="js/data_units.js?v=20261214-bgm"></script>
+<script src="js/data_game.js?v=20261214-bgm"></script>
+<script src="js/engine_growth.js?v=20261214-bgm"></script>
+<script src="js/engine_battle.js?v=20261214-bgm"></script>
+<script src="js/app.js?v=20261214-bgm"></script>
+<audio id="bgmAudio" src="assets/bgm.mp3" loop preload="auto"></audio>
 </body>
 </html>
